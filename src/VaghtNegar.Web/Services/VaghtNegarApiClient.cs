@@ -98,6 +98,11 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
     public Task<AdminMutationResult> LinkDoctorIdentityAsync(Guid id, string? identityUserId, CancellationToken ct = default) =>
         SendAsync("PUT", $"bff/api/v1/doctors/{id}/identity", new { identityUserId }, ct);
 
+    public Task<AdminMutationResult> CreateInternalDoctorAccountAsync(
+        Guid doctorId, string mobileNumber, string displayName, string password, CancellationToken ct = default) =>
+        SendAsync("POST", "bff/api/v1/internal-auth/doctor-accounts",
+            new { doctorId, mobileNumber, displayName, password }, ct);
+
     public Task<ApiReadResult<AdminDoctorItem>> GetMyDoctorResultAsync(CancellationToken ct = default) =>
         TryGetItemResultAsync<AdminDoctorItem>("bff/api/v1/me/doctor", ct, allowNotFound: true);
 
