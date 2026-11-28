@@ -100,7 +100,7 @@ public static class InternalAuthenticationEndpoints
                 new("mobile_number", mobile),
                 new("display_name", user.DisplayName)
             };
-            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+            claims.AddRange(roles.Select(role => new Claim("role", role)));
 
             var issuer = configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
             var audience = configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
