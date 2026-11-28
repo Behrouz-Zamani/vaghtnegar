@@ -263,6 +263,9 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
         return SendAsync("PATCH", $"bff/api/v1/appointments/{id}/{action}", new Dictionary<string, object>(), ct);
     }
 
+    public Task<ApiReadResult<List<MedicalRecordPatientItem>>> GetMedicalRecordPatientsAsync(CancellationToken ct = default) =>
+        TryGetCollectionResultAsync<MedicalRecordPatientItem>("bff/api/v1/me/medical-records/patients", ct);
+
     public Task<ApiReadResult<MedicalRecordViewDto>> GetMedicalRecordAsync(Guid patientId, CancellationToken ct = default) =>
         TryGetItemResultAsync<MedicalRecordViewDto>($"bff/api/v1/me/medical-records/{patientId}", ct);
 
@@ -497,6 +500,8 @@ public sealed record BookingRequestDto(Guid Id, Guid DoctorId, string DoctorFull
 public sealed record BookingRequestsPageDto(IReadOnlyList<BookingRequestDto> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 public sealed record ReceiptImageDto(string ContentType, string FileName, string Base64Content);
 
-public sealed record MedicalRecordViewDto(Guid PatientId, string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate, string? MedicalHistory, string? Allergies, string? CurrentMedications, DateTimeOffset? UpdatedAtUtc, IReadOnlyList<MedicalVisitNoteViewDto> Visits);
+public sealed record MedicalRecordPatientItem(Guid PatientId, string PatientName, string MobileNumber);
+public sealed record MedicalRecordAppointmentItem(Guid Id, DateTimeOffset StartsAtUtc, string Status);
+public sealed record MedicalRecordViewDto(Guid PatientId, string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate, string? MedicalHistory, string? Allergies, string? CurrentMedications, DateTimeOffset? UpdatedAtUtc, IReadOnlyList<MedicalVisitNoteViewDto> Visits, IReadOnlyList<MedicalRecordAppointmentItem> Appointments);
 public sealed record MedicalVisitNoteViewDto(Guid Id, Guid AppointmentId, string? ChiefComplaint, string? Symptoms, string? Examination, string? Diagnosis, string? TreatmentPlan, string? Prescription, string? AdditionalNotes, DateTimeOffset CreatedAtUtc);
 public sealed record MedicalVisitNoteInput(Guid AppointmentId, string? MedicalHistory, string? Allergies, string? CurrentMedications, string? ChiefComplaint, string? Symptoms, string? Examination, string? Diagnosis, string? TreatmentPlan, string? Prescription, string? AdditionalNotes);
