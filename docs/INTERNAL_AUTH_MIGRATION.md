@@ -101,6 +101,7 @@ Send this body to `POST /api/v1/internal-auth/doctor-accounts` with the SuperAdm
 - Signed internal JWTs carry the Identity security stamp. The API checks the account's current active state and security stamp against the database whenever an internal JWT is validated.
 - `POST /api/v1/internal-auth/change-password` requires the current password and applies the configured ASP.NET Core Identity password policy.
 - A successful password change rotates the security stamp, invalidating every previously issued internal JWT for that account. The user must sign out of the Web cookie and sign in again with the new password.
+- SuperAdmin can reset passwords for linked internal Patient and Doctor accounts through the administration pages. The operation uses ASP.NET Core Identity's password-reset token flow, applies the configured password policy, and rotates the security stamp to revoke existing sessions. The temporary password must be delivered securely to the account owner; Keycloak-only accounts must still be reset in Keycloak.
 - This validation currently applies to internal VaghtNegar JWTs; legacy Keycloak tokens continue through the separate validation path during migration.
 
 ## Security notes
