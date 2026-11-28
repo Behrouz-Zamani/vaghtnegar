@@ -1,0 +1,247 @@
+@page "/doctor/medical-records"
+@attribute [Authorize(Roles = "Doctor")]
+@inject VaghtNegarApiClient ApiClient
+
+<PageTitle>پرونده‌های پزشکی | وقت‌نگار</PageTitle>
+
+<section class="page-heading">
+    <span class="eyebrow">سوابق و روند درمان</span>
+    <h1>پرونده‌های پزشکی بیماران</h1>
+    <p class="page-lead">مشاهده سوابق مراجعات و ثبت گزارش پزشکی هر جلسه ویزیت.</p>
+</section>
+
+@if (loading)
+{
+    <div class="panel-card loading-line"><span></span> در حال دریافت فهرست بیماران...</div>
+}
+else if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="notice-card doctor-warning"><strong>دریافت اطلاعات ناموفق بود.</strong><p>@error</p><button class="btn btn-primary" @onclick="LoadAsync">تلاش مجدد</button></div>
+}
+else
+{
+    <div class="medical-record-layout">
+        <aside class="panel-card medical-patient-list">
+            <div class="panel-heading"><div><span class="eyebrow">مراجعان شما</span><h2>بیماران دارای نوبت</h2></div><span class="count-chip">@patients.Count</span></div>
+            @if (patients.Count == 0)
+            {
+                <div class="empty-inline">هنوز بیماری با نوبت تأییدشده یا انجام‌شده برای شما ثبت نشده است.</div>
+            }
+            else
+            {
+                @foreach (var patient in patients)
+                {
+                    <button type="button" class="medical-patient-option @(selectedPatientId == patient.PatientId ? "selected" : "")" @onclick="() => SelectPatientAsync(patient.PatientId)">
+                        <span class="medical-patient-avatar">♙</span>
+                        <span class="medical-patient-text"><strong>@patient.PatientName</strong><small>@patient.MobileNumber</small></span>
+                        <span class="medical-patient-arrow">‹</span>
+                    </button>
+                }
+            }
+        </aside>
+
+        <main class="medical-record-main">
+            @if (selectedPatientId is null)
+            {
+                <div class="panel-card medical-empty"><div class="medical-empty-icon">⚕</div><h2>یک بیمار را انتخاب کنید</h2><p>برای مشاهده پرونده و ثبت گزارش ویزیت، بیمار موردنظر را از فهرست انتخاب کنید.</p></div>
+            }
+            else if (recordLoading)
+            {
+                <div class="panel-card loading-line"><span></span> در حال دریافت پرونده پزشکی...</div>
+            }
+            else if (record is not null)
+            {
+                <section class="panel-card medical-record-header">
+                    <div class="medical-patient-avatar large">♙</div>
+                    <div class="medical-record-identity"><span class="eyebrow">پرونده پزشکی</span><h2>@record.FirstName @record.LastName</h2><span>@record.MobileNumber @if(record.BirthDate.HasValue){<text> · متولد @record.BirthDate.Value.ToString("yyyy/MM/dd")</text>}</span></div>
+                    <span class="admin-status active">پرونده فعال</span>
+                </section>
+
+                <section class="panel-card medical-background">
+                    <div class="panel-heading"><div><span class="eyebrow">اطلاعات پایه سلامت</span><h2>خلاصه وضعیت پزشکی</h2></div></div>
+                    <div class="medical-background-grid">
+                        <div><small>سوابق بیماری</small><p>@(string.IsNullOrWhiteSpace(record.MedicalHistory) ? "ثبت نشده" : record.MedicalHistory)</p></div>
+                        <div><small>حساسیت‌ها</small><p>@(string.IsNullOrWhiteSpace(record.Allergies) ? "ثبت نشده" : record.Allergies)</p></div>
+                        <div><small>داروهای مصرفی</small><p>@(string.IsNullOrWhiteSpace(record.CurrentMedications) ? "ثبت نشده" : record.CurrentMedications)</p></div>
+                    </div>
+                </section>
+
+                <section class="panel-card medical-visit-history">
+                    <div class="panel-heading"><div><span class="eyebrow">تاریخچه درمان</span><h2>گزارش مراجعات</h2></div><span class="count-chip">@record.Visits.Count گزارش</span></div>
+                    @if (record.Visits.Count == 0)
+                    {
+                        <div class="empty-inline">برای این بیمار هنوز گزارش پزشکی ثبت نشده است.</div>
+                    }
+                    else
+                    {
+                        <div class="medical-timeline">
+                            @foreach (var visit in record.Visits)
+                            {
+                                <article class="medical-timeline-item">
+                                    <div class="medical-timeline-dot"></div>
+                                    <div class="medical-timeline-date">@visit.CreatedAtUtc.ToLocalTime().ToString("yyyy/MM/dd · HH:mm")</div>
+                                    <h3>@(string.IsNullOrWhiteSpace(visit.Diagnosis) ? "گزارش ویزیت" : visit.Diagnosis)</h3>
+                                    @if (!string.IsNullOrWhiteSpace(visit.ChiefComplaint)){<p><strong>علت مراجعه:</strong> @visit.ChiefComplaint</p>}
+                                    @if (!string.IsNullOrWhiteSpace(visit.Symptoms)){<p><strong>علائم:</strong> @visit.Symptoms</p>}
+                                    @if (!string.IsNullOrWhiteSpace(visit.Examination)){<p><strong>معاینه:</strong> @visit.Examination</p>}
+                                    @if (!string.IsNullOrWhiteSpace(visit.TreatmentPlan)){<p><strong>برنامه درمان:</strong> @visit.TreatmentPlan</p>}
+                                    @if (!string.IsNullOrWhiteSpace(visit.Prescription)){<p><strong>نسخه:</strong> @visit.Prescription</p>}
+                                    @if (!string.IsNullOrWhiteSpace(visit.AdditionalNotes)){<p><strong>توضیحات:</strong> @visit.AdditionalNotes</p>}
+                                </article>
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="panel-card medical-note-editor">
+                    <div class="panel-heading"><div><span class="eyebrow">ثبت مراجعه جدید</span><h2>گزارش پزشکی</h2></div></div>
+                    <p class="doctor-help">گزارش هر نوبت پس از ثبت، به‌صورت سابقه مستقل نگهداری می‌شود و قابل بازنویسی نیست.</p>
+                    @if (!string.IsNullOrWhiteSpace(feedback))
+                    {
+                        <div class="admin-feedback @(feedbackIsError ? "error" : "success")">@feedback</div>
+                    }
+                    <div class="medical-form-grid">
+                        <label class="medical-field full">نوبت مرتبط
+                            <select class="admin-input" @bind="appointmentId">
+                                <option value="">انتخاب نوبت</option>
+                                @foreach (var appointment in SelectedAppointments)
+                                {
+                                    <option value="@appointment.Id">@appointment.StartsAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm") · @appointment.Status</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="medical-field">علت مراجعه<input class="admin-input" @bind="chiefComplaint" maxlength="2000" /></label>
+                        <label class="medical-field">علائم بیمار<textarea class="admin-input" @bind="symptoms" rows="3" maxlength="4000"></textarea></label>
+                        <label class="medical-field">معاینه و یافته‌ها<textarea class="admin-input" @bind="examination" rows="3" maxlength="4000"></textarea></label>
+                        <label class="medical-field">تشخیص<textarea class="admin-input" @bind="diagnosis" rows="3" maxlength="3000"></textarea></label>
+                        <label class="medical-field">برنامه درمان<textarea class="admin-input" @bind="treatmentPlan" rows="3" maxlength="4000"></textarea></label>
+                        <label class="medical-field">نسخه و داروهای تجویزی<textarea class="admin-input" @bind="prescription" rows="3" maxlength="4000"></textarea></label>
+                        <label class="medical-field full">توضیحات تکمیلی<textarea class="admin-input" @bind="additionalNotes" rows="3" maxlength="4000"></textarea></label>
+                    </div>
+                    <div class="medical-background-editor">
+                        <h3>به‌روزرسانی خلاصه سلامت بیمار</h3>
+                        <div class="medical-form-grid">
+                            <label class="medical-field">سوابق بیماری<textarea class="admin-input" @bind="medicalHistory" rows="2" maxlength="4000"></textarea></label>
+                            <label class="medical-field">حساسیت‌ها<textarea class="admin-input" @bind="allergies" rows="2" maxlength="2000"></textarea></label>
+                            <label class="medical-field full">داروهای مصرفی فعلی<textarea class="admin-input" @bind="currentMedications" rows="2" maxlength="2000"></textarea></label>
+                        </div>
+                    </div>
+                    <div class="medical-form-actions">
+                        <button class="btn btn-primary" disabled="@saving" @onclick="SaveVisitAsync">@(saving ? "در حال ثبت..." : "ثبت گزارش ویزیت")</button>
+                    </div>
+                </section>
+            }
+        </main>
+    </div>
+}
+
+@code {
+    private bool loading = true;
+    private bool recordLoading;
+    private bool saving;
+    private bool feedbackIsError;
+    private string? error;
+    private string? feedback;
+    private Guid? selectedPatientId;
+    private Guid? appointmentId;
+    private List<MedicalPatientOption> patients = [];
+    private List<AppointmentListItem> appointments = [];
+    private MedicalRecordViewDto? record;
+    private string? medicalHistory, allergies, currentMedications;
+    private string? chiefComplaint, symptoms, examination, diagnosis, treatmentPlan, prescription, additionalNotes;
+
+    private IEnumerable<AppointmentListItem> SelectedAppointments => appointments
+        .Where(x => x.PatientId == selectedPatientId && (x.StatusCode is "Confirmed" or "Completed"))
+        .OrderByDescending(x => x.StartsAtUtc);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        var result = await ApiClient.GetAppointmentsAsync(1);
+        if (!result.Succeeded)
+        {
+            error = result.Error ?? "دریافت نوبت‌ها ناموفق بود.";
+            loading = false;
+            return;
+        }
+
+        appointments = result.Appointments.ToList();
+        patients = appointments
+            .Where(x => x.StatusCode is "Confirmed" or "Completed")
+            .GroupBy(x => x.PatientId)
+            .Select(g => g.OrderByDescending(x => x.StartsAtUtc).First())
+            .OrderBy(x => x.Patient)
+            .Select(x => new MedicalPatientOption(x.PatientId, x.Patient, x.MobileNumber))
+            .ToList();
+        loading = false;
+    }
+
+    private async Task SelectPatientAsync(Guid patientId)
+    {
+        selectedPatientId = patientId;
+        record = null;
+        recordLoading = true;
+        feedback = null;
+        ClearForm();
+        var result = await ApiClient.GetMedicalRecordAsync(patientId);
+        if (result.Succeeded && result.Data is not null)
+        {
+            record = result.Data;
+            medicalHistory = record.MedicalHistory;
+            allergies = record.Allergies;
+            currentMedications = record.CurrentMedications;
+            appointmentId = SelectedAppointments.FirstOrDefault()?.Id;
+        }
+        else
+        {
+            feedback = result.Error ?? "دریافت پرونده پزشکی ناموفق بود.";
+            feedbackIsError = true;
+        }
+        recordLoading = false;
+    }
+
+    private async Task SaveVisitAsync()
+    {
+        if (selectedPatientId is null || appointmentId is null || appointmentId == Guid.Empty)
+        {
+            feedback = "ابتدا نوبت مرتبط با این مراجعه را انتخاب کنید.";
+            feedbackIsError = true;
+            return;
+        }
+
+        saving = true;
+        feedback = null;
+        var request = new MedicalVisitNoteInput(
+            appointmentId.Value, medicalHistory, allergies, currentMedications,
+            chiefComplaint, symptoms, examination, diagnosis, treatmentPlan, prescription, additionalNotes);
+        var result = await ApiClient.CreateMedicalVisitNoteAsync(selectedPatientId.Value, request);
+        saving = false;
+        feedback = result.Message;
+        feedbackIsError = !result.Succeeded;
+        if (result.Succeeded)
+        {
+            await SelectPatientAsync(selectedPatientId.Value);
+            feedback = "گزارش پزشکی با موفقیت ثبت شد.";
+            feedbackIsError = false;
+        }
+    }
+
+    private void ClearForm()
+    {
+        appointmentId = null;
+        chiefComplaint = symptoms = examination = diagnosis = treatmentPlan = prescription = additionalNotes = null;
+        medicalHistory = allergies = currentMedications = null;
+    }
+
+    private sealed record MedicalPatientOption(Guid PatientId, string PatientName, string MobileNumber);
+}
