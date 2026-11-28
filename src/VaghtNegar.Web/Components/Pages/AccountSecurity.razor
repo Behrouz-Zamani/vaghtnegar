@@ -1,0 +1,104 @@
+@page "/account/security"
+@attribute [Authorize]
+@inject VaghtNegarApiClient ApiClient
+
+<PageTitle>امنیت حساب | وقت‌نگار</PageTitle>
+
+<section class="page-heading">
+    <span class="eyebrow">حساب کاربری</span>
+    <h1>امنیت و تغییر رمز عبور</h1>
+    <p class="page-lead">برای محافظت از حساب، رمز عبور خود را به‌صورت دوره‌ای تغییر دهید.</p>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <div class="admin-feedback @(feedbackIsError ? "error" : "success")" role="status">@feedback</div>
+}
+
+<section class="panel-card admin-section">
+    <div class="panel-heading">
+        <div>
+            <span class="eyebrow">تأیید هویت</span>
+            <h2>تغییر رمز عبور</h2>
+        </div>
+    </div>
+    <div class="admin-editor">
+        <p class="doctor-help">پس از تغییر موفق رمز، نشست‌های قبلی و توکن‌های دسترسی قبلی باطل می‌شوند و باید دوباره وارد شوید.</p>
+        <div class="admin-form-grid">
+            <label>رمز عبور فعلی
+                <input class="admin-input" type="password" @bind="currentPassword" autocomplete="current-password" />
+            </label>
+            <label>رمز عبور جدید
+                <input class="admin-input" type="password" @bind="newPassword" autocomplete="new-password" minlength="10" />
+            </label>
+            <label>تکرار رمز عبور جدید
+                <input class="admin-input" type="password" @bind="confirmPassword" autocomplete="new-password" minlength="10" />
+            </label>
+        </div>
+        <div class="admin-form-actions">
+            <button class="btn btn-primary" disabled="@saving" @onclick="ChangePasswordAsync">
+                @(saving ? "در حال تغییر رمز..." : "تغییر رمز عبور")
+            </button>
+        </div>
+    </div>
+</section>
+
+@code {
+    private string currentPassword = "";
+    private string newPassword = "";
+    private string confirmPassword = "";
+    private string? feedback;
+    private bool feedbackIsError;
+    private bool saving;
+
+    private async Task ChangePasswordAsync()
+    {
+        feedback = null;
+        if (string.IsNullOrWhiteSpace(currentPassword) ||
+            string.IsNullOrWhiteSpace(newPassword) ||
+            string.IsNullOrWhiteSpace(confirmPassword))
+        {
+            ShowFeedback("هر سه فیلد رمز عبور الزامی است.", true);
+            return;
+        }
+
+        if (newPassword.Length < 10)
+        {
+            ShowFeedback("رمز عبور جدید باید حداقل ۱۰ کاراکتر باشد.", true);
+            return;
+        }
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            ShowFeedback("تکرار رمز عبور با رمز جدید یکسان نیست.", true);
+            return;
+        }
+
+        if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal))
+        {
+            ShowFeedback("رمز عبور جدید باید با رمز فعلی متفاوت باشد.", true);
+            return;
+        }
+
+        saving = true;
+        var result = await ApiClient.ChangeMyPasswordAsync(currentPassword, newPassword);
+        saving = false;
+
+        if (!result.Succeeded)
+        {
+            ShowFeedback(result.Message, true);
+            return;
+        }
+
+        currentPassword = "";
+        newPassword = "";
+        confirmPassword = "";
+        ShowFeedback("رمز عبور تغییر کرد. اکنون خارج شوید و با رمز جدید دوباره وارد شوید.", false);
+    }
+
+    private void ShowFeedback(string message, bool isError)
+    {
+        feedback = message;
+        feedbackIsError = isError;
+    }
+}
