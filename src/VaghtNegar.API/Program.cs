@@ -153,6 +153,7 @@ app.MapAppointmentBookingEndpoints();
 app.MapAppointmentPaymentEndpoints();
 app.MapAppointmentManagementEndpoints();
 app.MapPatientPortalEndpoints();
+app.MapMedicalRecordEndpoints();
 
 app.Run();
 
