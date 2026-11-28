@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using VaghtNegar.API.Endpoints;
@@ -11,31 +12,36 @@ var builder = WebApplication.CreateBuilder(args);
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"]
     ?? "http://localhost:8080/realms/vaghtnegar";
-var keycloakAudience = builder.Configuration["Keycloak:Audience"]
-    ?? "vaghtnegar-api";
+var keycloakAudience = builder.Configuration["Keycloak:Audience"] ?? "vaghtnegar-api";
+var internalIssuer = builder.Configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
+var internalAudience = builder.Configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
+var internalSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"];
 
-//builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 builder.Services.AddEndpointsApiExplorer();
-//options.AddSecurityRequirement(new OpenApiSecurityRequirement
-//    {
-//        {
-//            new OpenApiSecurityScheme
-//            {
-//                Reference = new OpenApiReference
-//                {
-//                    Type = ReferenceType.SecurityScheme,
-//                    Id = "Keycloak"
-//                }
-//            },
-//            new[] { "openid", "profile", "email" }
-//        }
-//    });
-//});
 
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+builder.Services.AddAuthentication("BearerOrInternal")
+    .AddPolicyScheme("BearerOrInternal", "Keycloak or VaghtNegar JWT", options =>
+    {
+        options.ForwardDefaultSelector = context =>
+        {
+            var header = context.Request.Headers.Authorization.ToString();
+            if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var token = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler()
+                        .ReadJwtToken(header["Bearer ".Length..].Trim());
+                    if (string.Equals(token.Issuer, internalIssuer, StringComparison.Ordinal))
+                        return "InternalBearer";
+                }
+                catch (System.IdentityModel.Tokens.Jwt.SecurityTokenException) { }
+                catch (ArgumentException) { }
+            }
+            return "KeycloakBearer";
+        };
+    })
+    .AddJwtBearer("KeycloakBearer", options =>
     {
         options.Authority = keycloakAuthority;
         options.Audience = keycloakAudience;
@@ -52,14 +58,12 @@ builder.Services
             RoleClaimType = ClaimTypes.Role,
             ClockSkew = TimeSpan.FromSeconds(60)
         };
-
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = context =>
             {
                 var identity = context.Principal?.Identity as ClaimsIdentity;
                 var realmAccess = context.Principal?.FindFirst("realm_access")?.Value;
-
                 if (identity is not null && !string.IsNullOrWhiteSpace(realmAccess))
                 {
                     try
@@ -74,20 +78,33 @@ builder.Services
                                 var roleName = role.GetString();
                                 if (!string.IsNullOrWhiteSpace(roleName) &&
                                     !identity.HasClaim(ClaimTypes.Role, roleName))
-                                {
                                     identity.AddClaim(new Claim(ClaimTypes.Role, roleName));
-                                }
                             }
                         }
                     }
-                    catch (JsonException)
-                    {
-                        context.Fail("The realm_access claim is malformed.");
-                    }
+                    catch (JsonException) { context.Fail("The realm_access claim is malformed."); }
                 }
-
                 return Task.CompletedTask;
             }
+        };
+    })
+    .AddJwtBearer("InternalBearer", options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = internalIssuer,
+            ValidateAudience = true,
+            ValidAudience = internalAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = string.IsNullOrWhiteSpace(internalSigningKey)
+                ? new SymmetricSecurityKey(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
+                : new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(internalSigningKey)),
+            ValidateLifetime = true,
+            NameClaimType = JwtRegisteredClaimNames.UniqueName,
+            RoleClaimType = ClaimTypes.Role,
+            ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
 
@@ -144,6 +161,7 @@ app.MapGet("/api/v1/auth/me", (ClaimsPrincipal user) =>
 .WithName("GetCurrentUser")
 .WithSummary("Ø§Ø·Ù„Ø§Ø¹Ø§Øª Ù‡ÙˆÛŒØª Ú©Ø§Ø±Ø¨Ø± ÙˆØ§Ø±Ø¯Ø´Ø¯Ù‡");
 
+app.MapInternalAuthenticationEndpoints();
 app.MapClinicEndpoints();
 app.MapDoctorEndpoints();
 app.MapDoctorPortalEndpoints();
