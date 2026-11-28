@@ -39,7 +39,7 @@ builder.Services
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-        options.SlidingExpiration = true;
+        options.SlidingExpiration = false;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.LoginPath = "/account/login";
         options.AccessDeniedPath = "/access-denied";
@@ -195,7 +195,7 @@ app.MapPost("/account/login", async (
     {
         IsPersistent = request.RememberMe,
         AllowRefresh = true,
-        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(request.RememberMe ? 24 : 8)
+        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8)
     };
     properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = accessToken }]);
     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
