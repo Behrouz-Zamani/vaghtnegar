@@ -96,6 +96,13 @@ Send this body to `POST /api/v1/internal-auth/doctor-accounts` with the SuperAdm
 6. Add real SMS/OTP verification before enabling public patient self-registration.
 7. Test all roles and booking/payment flows, then remove Keycloak only in a separate final change.
 
+## Account security
+
+- Signed internal JWTs carry the Identity security stamp. The API checks the account's current active state and security stamp against the database whenever an internal JWT is validated.
+- `POST /api/v1/internal-auth/change-password` requires the current password and applies the configured ASP.NET Core Identity password policy.
+- A successful password change rotates the security stamp, invalidating every previously issued internal JWT for that account. The user must sign out of the Web cookie and sign in again with the new password.
+- This validation currently applies to internal VaghtNegar JWTs; legacy Keycloak tokens continue through the separate validation path during migration.
+
 ## Security notes
 - Mobile verification is represented in the model but no SMS/OTP provider is configured by this change.
 - SuperAdmin provisioning must be performed through a protected bootstrap process, not public registration.
