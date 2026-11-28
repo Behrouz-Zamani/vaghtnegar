@@ -15,7 +15,7 @@
         </div>
 
         <h1>خوش آمدید</h1>
-        <p class="internal-login-intro">برای ادامه، شماره موبایل و رمز عبور خود را وارد کنید.</p>
+        <p class="internal-login-intro">برای ادامه، شماره موبایل و رمز عبور خود را وارد کنید. در اولین ورود، کد ملی رمز اولیه شماست.</p>
 
         @if (Error == "invalid")
         {
@@ -44,7 +44,7 @@
                 <label for="password">رمز عبور</label>
                 <input id="password" name="password" type="password"
                        autocomplete="current-password"
-                       placeholder="رمز عبور حساب" required />
+                       placeholder="رمز عبور (در اولین ورود: کد ملی)" required />
             </div>
 
             <label class="internal-login-remember">
