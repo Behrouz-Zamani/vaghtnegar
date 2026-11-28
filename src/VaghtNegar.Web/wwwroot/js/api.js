@@ -24,15 +24,19 @@ window.vaghtNegarApi = {
 
 window.vaghtNegarAuth = {
     login: async function (mobileNumber, password, rememberMe, returnUrl) {
-        const response = await fetch("/account/login", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-                "Accept": "application/json",
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ mobileNumber, password, rememberMe, returnUrl })
-        });
-        return { status: response.status, body: await response.text() };
+        try {
+            const response = await fetch("/account/login", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ mobileNumber, password, rememberMe, returnUrl })
+            });
+            return { status: response.status, body: await response.text() };
+        } catch (error) {
+            return { status: 0, body: error?.message || "خطای شبکه در ارسال درخواست ورود" };
+        }
     }
 };
