@@ -147,7 +147,7 @@ app.MapGet("/health/ready", async (VaghtNegarDbContext db, CancellationToken can
 
 app.MapGet("/api/v1/auth/me", (ClaimsPrincipal user) =>
 {
-    var roles = user.FindAll(ClaimTypes.Role).Select(claim => claim.Value).Distinct().ToArray();
+    var roles = user.FindAll(ClaimTypes.Role).Concat(user.FindAll("role")).Select(claim => claim.Value).Distinct().ToArray();
     return Results.Ok(new
     {
         subject = user.FindFirst("sub")?.Value,
