@@ -155,7 +155,9 @@ app.MapPost("/account/login", async (
     var form = await request.ReadFormAsync(cancellationToken);
     var mobileNumber = form["mobileNumber"].ToString().Trim();
     var password = form["password"].ToString();
-    var rememberMe = form["rememberMe"] is "true" or "on" or "1";
+    var rememberValue = form["rememberMe"].ToString();
+    var rememberMe = string.Equals(rememberValue, "true", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(rememberValue, "on", StringComparison.OrdinalIgnoreCase) || rememberValue == "1";
     var returnUrl = form["returnUrl"].ToString();
 
     if (string.IsNullOrWhiteSpace(mobileNumber) || string.IsNullOrWhiteSpace(password))
