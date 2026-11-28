@@ -31,6 +31,7 @@ dotnet ef database update --project .\src\VaghtNegar.Infrastructure\VaghtNegar.I
 
 This stage also adds:
 - `POST /api/v1/internal-auth/login`: verifies mobile/password using ASP.NET Core Identity lockout checks and issues an eight-hour signed JWT.
+- `POST /api/v1/internal-auth/doctor-accounts`: SuperAdmin-only account provisioning. Creates a Doctor-role account and links its GUID to the selected doctor record inside one database transaction; it cannot overwrite an existing link.
 - `POST /api/v1/internal-auth/bootstrap-superadmin`: one-time first-admin provisioning, protected by `Authentication:BootstrapSecret`; it creates the five application roles and the first SuperAdmin only when no SuperAdmin exists.
 - The API accepts both legacy Keycloak bearer tokens and the new internal JWTs side by side.
 - The Web app now uses an internal login screen at `/login`; the server exchanges credentials with the API, then creates an HttpOnly, Secure, SameSite=Lax cookie. The BFF forwards the internal access token to the API.
@@ -63,6 +64,19 @@ Invoke-RestMethod -Method Post `
 ```
 
 The bootstrap endpoint returns a conflict after the first SuperAdmin exists. Keep the bootstrap secret private and remove it from the process environment after use. Then open `https://localhost:7290/login` and sign in with the created mobile/password.
+
+After login, a SuperAdmin can create a doctor's internal account through the API (Swagger in Development):
+
+```json
+{
+  "doctorId": "GUID-OF-EXISTING-DOCTOR",
+  "mobileNumber": "09xxxxxxxxx",
+  "displayName": "نام پزشک",
+  "password": "A-strong-password-123"
+}
+```
+
+Send this body to `POST /api/v1/internal-auth/doctor-accounts` with the SuperAdmin bearer token. The endpoint creates the account with the Doctor role and links the account ID to that exact doctor record. The existing Keycloak link route remains available during transition.
 
 ### Current scope limitations
 
