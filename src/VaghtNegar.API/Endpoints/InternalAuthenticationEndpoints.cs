@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using VaghtNegar.Infrastructure.Persistence.Identity;
 
@@ -70,8 +71,17 @@ public static class InternalAuthenticationEndpoints
         return endpoints;
     }
 
-    private static string NormalizeMobile(string value) =>
-        new(value.Where(char.IsDigit).ToArray());
+    private static string NormalizeMobile(string value)
+    {
+        var result = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is >= '0' and <= '9') result.Append(character);
+            else if (character is >= '۰' and <= '۹') result.Append((char)('0' + character - '۰'));
+            else if (character is >= '٠' and <= '٩') result.Append((char)('0' + character - '٠'));
+        }
+        return result.ToString();
+    }
 }
 
 public sealed record InternalLoginRequest(string MobileNumber, string Password);
