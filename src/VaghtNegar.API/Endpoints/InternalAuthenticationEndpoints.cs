@@ -80,7 +80,7 @@ public static class InternalAuthenticationEndpoints
             CancellationToken ct) =>
         {
             var mobile = NormalizeMobile(request.MobileNumber);
-            var nationalId = NormalizeDigits(request.NationalId);
+            var nationalId = NormalizeNationalId(request.NationalId);
             if (request.DoctorId == Guid.Empty || mobile.Length < 10 ||
                 string.IsNullOrWhiteSpace(request.DisplayName) || !IsValidIranianNationalId(nationalId))
                 return Results.BadRequest(new { message = "شناسه پزشک، نام، موبایل و کد ملی معتبر الزامی است." });
@@ -135,7 +135,7 @@ public static class InternalAuthenticationEndpoints
             CancellationToken ct) =>
         {
             var mobile = NormalizeMobile(request.MobileNumber ?? string.Empty);
-            var nationalId = NormalizeDigits(request.NationalId);
+            var nationalId = NormalizeNationalId(request.NationalId);
             if (request.PatientId == Guid.Empty || mobile.Length < 10 || mobile.Length > 20 ||
                 string.IsNullOrWhiteSpace(request.DisplayName) || !IsValidIranianNationalId(nationalId))
                 return Results.BadRequest(new { message = "شناسه بیمار، نام، موبایل و کد ملی معتبر الزامی است." });
@@ -391,9 +391,7 @@ public static class InternalAuthenticationEndpoints
         return passwordResult;
     }
 
-    private static string NormalizeMobile(string value) => NormalizeDigits(value);
-
-    private static string NormalizeDigits(string value)
+    private static string NormalizeMobile(string value)
     {
         var result = new StringBuilder(value.Length);
         foreach (var character in value)
@@ -401,6 +399,19 @@ public static class InternalAuthenticationEndpoints
             if (character is >= '0' and <= '9') result.Append(character);
             else if (character is >= '۰' and <= '۹') result.Append((char)('0' + character - '۰'));
             else if (character is >= '٠' and <= '٩') result.Append((char)('0' + character - '٠'));
+        }
+        return result.ToString();
+    }
+
+    private static string NormalizeNationalId(string? value)
+    {
+        var result = new StringBuilder(value?.Length ?? 0);
+        foreach (var character in value ?? string.Empty)
+        {
+            if (character is >= '0' and <= '9') result.Append(character);
+            else if (character is >= '۰' and <= '۹') result.Append((char)('0' + character - '۰'));
+            else if (character is >= '٠' and <= '٩') result.Append((char)('0' + character - '٠'));
+            else return string.Empty;
         }
         return result.ToString();
     }
