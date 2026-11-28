@@ -283,4 +283,5 @@ static bool IsLocalUrl(string? value) =>
     value.StartsWith('/') &&
     !value.StartsWith("//", StringComparison.Ordinal) &&
     !value.StartsWith("/\\", StringComparison.Ordinal);
-\npublic sealed record InternalWebLoginRequest(string MobileNumber, string Password, bool RememberMe = false, string? ReturnUrl = null);\n
+
+public sealed record InternalWebLoginRequest(string MobileNumber, string Password, bool RememberMe = false, string? ReturnUrl = null);
