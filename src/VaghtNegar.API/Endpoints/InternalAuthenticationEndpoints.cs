@@ -74,7 +74,9 @@ public static class InternalAuthenticationEndpoints
         group.MapPost("/login", async (
             InternalLoginRequest request,
             UserManager<ApplicationUser> users,
+            SignInManager<ApplicationUser> signInManager,
             IConfiguration configuration,
+            IWebHostEnvironment environment,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.MobileNumber) || string.IsNullOrWhiteSpace(request.Password))
@@ -85,19 +87,17 @@ public static class InternalAuthenticationEndpoints
             if (user is null || !user.IsActive)
                 return Results.Unauthorized();
 
-            if (!await users.CheckPasswordAsync(user, request.Password))
-            {
-                await users.AccessFailedAsync(user);
+            var passwordCheck = await signInManager.CheckPasswordSignInAsync(
+                user, request.Password, lockoutOnFailure: true);
+            if (!passwordCheck.Succeeded)
                 return Results.Unauthorized();
-            }
-
-            await users.ResetAccessFailedCountAsync(user);
             var roles = await users.GetRolesAsync(user);
             var claims = new List<Claim>
             {
                 new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
                 new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
                 new(JwtRegisteredClaimNames.UniqueName, user.UserName ?? mobile),
+                new("preferred_username", mobile),
                 new("mobile_number", mobile),
                 new("display_name", user.DisplayName)
             };
@@ -106,13 +106,13 @@ public static class InternalAuthenticationEndpoints
             var issuer = configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
             var audience = configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
             var key = configuration["Authentication:Jwt:SigningKey"] ??
-                (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"
+                (environment.IsDevelopment()
                     ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026"
                     : null);
             if (string.IsNullOrWhiteSpace(key) || Encoding.UTF8.GetByteCount(key) < 32)
                 return Results.Problem("کلید امضای JWT باید حداقل ۳۲ بایت باشد.", statusCode: 500);
 
-            var expires = DateTime.UtcNow.AddMinutes(20);
+            var expires = DateTime.UtcNow.AddHours(8);
             var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
             var token = new JwtSecurityToken(issuer, audience, claims,
                 notBefore: DateTime.UtcNow, expires: expires,
