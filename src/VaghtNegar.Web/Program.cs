@@ -139,6 +139,30 @@ app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Accounts with an initial or reset password may only reach the password-change
+// page (and its API call) until the password has been changed.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    var passwordChangeRequired = context.User.Identity?.IsAuthenticated == true &&
+        context.User.HasClaim("must_change_password", "true");
+    var isAllowedDuringPasswordChange =
+        path.StartsWithSegments("/account/security") ||
+        path.StartsWithSegments("/account/logout") ||
+        path.StartsWithSegments("/account/login") ||
+        path.StartsWithSegments("/login") ||
+        path.StartsWithSegments("/_blazor") ||
+        path.StartsWithSegments("/bff/api/v1/internal-auth/change-password");
+
+    if (passwordChangeRequired && !isAllowedDuringPasswordChange)
+    {
+        context.Response.Redirect("/account/security?required=true");
+        return;
+    }
+
+    await next();
+});
+
 app.MapGet("/account/login", (string? returnUrl) =>
     Results.Redirect($"/login?returnUrl={Uri.EscapeDataString(IsLocalUrl(returnUrl) ? returnUrl! : "/")}"))
     .AllowAnonymous();
