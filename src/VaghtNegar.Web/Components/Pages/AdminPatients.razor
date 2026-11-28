@@ -8,9 +8,9 @@
 <section class="page-heading">
     <span class="eyebrow">مدیریت پرونده‌ها</span>
     <h1>مدیریت بیماران</h1>
-    <p class="page-lead">ثبت و ویرایش پرونده، جست‌وجوی بیمار و اتصال حساب Keycloak پس از احراز شماره موبایل.</p>
+    <p class="page-lead">ثبت و ویرایش پرونده، جست‌وجوی بیمار و مدیریت حساب‌های کاربری داخلی و Keycloak.</p>
     <div class="notice-card">
-        پس از اتصال شناسه sub، نقش Realm با نام <strong>Patient</strong> نیز باید برای همان کاربر در Keycloak فعال باشد؛ این صفحه نقش‌های Keycloak را تغییر نمی‌دهد.
+        برای بیماران جدید می‌توانید حساب داخلی با نقش <strong>Patient</strong> بسازید. تطبیق موبایل باید توسط کارمند انجام شود؛ این عملیات OTP ارسال نمی‌کند و وضعیت تأیید سیستمی شماره را فعال نمی‌کند.
     </div>
 </section>
 
@@ -122,7 +122,8 @@
                                     </button>
                                     @if (!patient.HasLinkedIdentity)
                                     {
-                                        <button class="btn btn-outline btn-small" @onclick="() => OpenLinkEditor(patient)">اتصال حساب</button>
+                                        <button class="btn btn-primary btn-small" @onclick="() => OpenAccountEditor(patient)">ایجاد حساب داخلی</button>
+                                        <button class="btn btn-outline btn-small" @onclick="() => OpenLinkEditor(patient)">اتصال حساب Keycloak</button>
                                     }
                                 </div>
                             </td>
@@ -154,6 +155,41 @@
                                 </td>
                             </tr>
                         }
+                        @if (creatingAccountPatientId == patient.Id)
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="admin-editor">
+                                        <h3>ایجاد حساب داخلی برای @patient.FirstName @patient.LastName</h3>
+                                        <p>نام کاربری با شماره موبایل ساخته می‌شود و نقش Patient به حساب اختصاص می‌یابد.</p>
+                                        <div class="admin-form-grid">
+                                            <label>شماره موبایل
+                                                <input class="admin-input" @bind="accountMobileNumber" maxlength="30" inputmode="tel" dir="ltr" />
+                                            </label>
+                                            <label>نام نمایشی
+                                                <input class="admin-input" @bind="accountDisplayName" maxlength="150" />
+                                            </label>
+                                            <label>رمز عبور اولیه
+                                                <input class="admin-input" @bind="accountPassword" type="password" minlength="8" autocomplete="new-password" dir="ltr" />
+                                            </label>
+                                        </div>
+                                        <div class="admin-verification-box">
+                                            <label class="admin-verification-toggle">
+                                                <input type="checkbox" @bind="accountMobileVerifiedByStaff" />
+                                                <span>شماره موبایل را با خود بیمار/مدرک معتبر تطبیق داده‌ام.</span>
+                                            </label>
+                                            <small>این تأیید، OTP نیست؛ حساب با وضعیت PhoneNumberConfirmed=false ساخته می‌شود.</small>
+                                        </div>
+                                        <div class="admin-form-actions">
+                                            <button class="btn btn-primary" disabled="@saving" @onclick="() => CreatePatientAccountAsync(patient)">
+                                                @(saving ? "در حال ایجاد حساب..." : "ایجاد حساب و اتصال به پرونده")
+                                            </button>
+                                            <button class="btn btn-outline" disabled="@saving" @onclick="CloseAccountEditor">انصراف</button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
@@ -172,6 +208,11 @@
     private string? feedback;
     private Guid? editingPatientId;
     private Guid? linkingPatientId;
+    private Guid? creatingAccountPatientId;
+    private string accountMobileNumber = "";
+    private string accountDisplayName = "";
+    private string accountPassword = "";
+    private bool accountMobileVerifiedByStaff;
     private string searchTerm = "";
     private string firstName = "";
     private string lastName = "";
@@ -221,6 +262,7 @@
         birthDateValue = null;
         editorOpen = true;
         linkingPatientId = null;
+        creatingAccountPatientId = null;
         feedback = null;
     }
 
@@ -233,6 +275,7 @@
         birthDateValue = patient.BirthDate?.ToDateTime(TimeOnly.MinValue);
         editorOpen = true;
         linkingPatientId = null;
+        creatingAccountPatientId = null;
         feedback = null;
     }
 
@@ -289,6 +332,64 @@
         mobileNumberVerified = false;
         editorOpen = false;
         feedback = null;
+    }
+
+    private void OpenAccountEditor(PatientListItem patient)
+    {
+        creatingAccountPatientId = patient.Id;
+        accountMobileNumber = patient.MobileNumber;
+        accountDisplayName = $"{patient.FirstName} {patient.LastName}".Trim();
+        accountPassword = "";
+        accountMobileVerifiedByStaff = false;
+        linkingPatientId = null;
+        editorOpen = false;
+        feedback = null;
+    }
+
+    private void CloseAccountEditor()
+    {
+        creatingAccountPatientId = null;
+        accountMobileNumber = "";
+        accountDisplayName = "";
+        accountPassword = "";
+        accountMobileVerifiedByStaff = false;
+    }
+
+    private async Task CreatePatientAccountAsync(PatientListItem patient)
+    {
+        if (string.IsNullOrWhiteSpace(accountMobileNumber) ||
+            string.IsNullOrWhiteSpace(accountDisplayName) ||
+            string.IsNullOrWhiteSpace(accountPassword))
+        {
+            ShowFeedback("شماره موبایل، نام نمایشی و رمز عبور الزامی است.", true);
+            return;
+        }
+        if (accountPassword.Length < 8)
+        {
+            ShowFeedback("رمز عبور اولیه باید حداقل ۸ کاراکتر باشد.", true);
+            return;
+        }
+        if (!accountMobileVerifiedByStaff)
+        {
+            ShowFeedback("ابتدا تطبیق شماره موبایل بیمار را تأیید کنید.", true);
+            return;
+        }
+
+        saving = true;
+        var result = await ApiClient.CreateInternalPatientAccountAsync(
+            patient.Id, accountMobileNumber.Trim(), accountDisplayName.Trim(),
+            accountPassword, accountMobileVerifiedByStaff);
+        saving = false;
+
+        if (!result.Succeeded)
+        {
+            ShowFeedback(result.Message, true);
+            return;
+        }
+
+        CloseAccountEditor();
+        await LoadPatientsAsync();
+        ShowFeedback("حساب داخلی بیمار با نقش Patient ساخته و به پرونده متصل شد.", false);
     }
 
     private void CloseLinkEditor()
