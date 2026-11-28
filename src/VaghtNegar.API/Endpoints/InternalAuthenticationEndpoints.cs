@@ -255,6 +255,70 @@ public static class InternalAuthenticationEndpoints
                 roles.ToArray()));
         }).AllowAnonymous();
 
+        group.MapPost("/patient-accounts/{patientId:guid}/reset-password", async (
+            Guid patientId,
+            ResetInternalAccountPasswordRequest request,
+            VaghtNegarDbContext db,
+            UserManager<ApplicationUser> users,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.NewPassword))
+                return Results.BadRequest(new { message = "رمز عبور جدید الزامی است." });
+
+            var patient = await db.Patients.SingleOrDefaultAsync(x => x.Id == patientId, ct);
+            if (patient is null) return Results.NotFound(new { message = "پرونده بیمار پیدا نشد." });
+            if (!Guid.TryParse(patient.IdentityUserId, out var userId))
+                return Results.Conflict(new { message = "برای این بیمار حساب داخلی متصل نشده است." });
+
+            var user = await users.FindByIdAsync(userId.ToString());
+            if (user is null || !user.IsActive || !await users.IsInRoleAsync(user, ApplicationRoles.Patient))
+                return Results.Conflict(new { message = "حساب داخلی فعال بیمار پیدا نشد." });
+
+            var resetToken = await users.GeneratePasswordResetTokenAsync(user);
+            var resetResult = await users.ResetPasswordAsync(user, resetToken, request.NewPassword);
+            if (!resetResult.Succeeded)
+                return Results.ValidationProblem(resetResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            await users.UpdateSecurityStampAsync(user);
+            return Results.Ok(new { message = "رمز عبور بیمار با موفقیت بازنشانی شد؛ رمز موقت را امن به بیمار تحویل دهید." });
+        })
+        .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
+        .WithName("ResetInternalPatientPassword")
+        .WithSummary("بازنشانی رمز حساب داخلی بیمار و ابطال نشست‌های قبلی.");
+
+        group.MapPost("/doctor-accounts/{doctorId:guid}/reset-password", async (
+            Guid doctorId,
+            ResetInternalAccountPasswordRequest request,
+            VaghtNegarDbContext db,
+            UserManager<ApplicationUser> users,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.NewPassword))
+                return Results.BadRequest(new { message = "رمز عبور جدید الزامی است." });
+
+            var doctor = await db.Doctors.SingleOrDefaultAsync(x => x.Id == doctorId, ct);
+            if (doctor is null) return Results.NotFound(new { message = "پرونده پزشک پیدا نشد." });
+            if (!Guid.TryParse(doctor.IdentityUserId, out var userId))
+                return Results.Conflict(new { message = "برای این پزشک حساب داخلی متصل نشده است." });
+
+            var user = await users.FindByIdAsync(userId.ToString());
+            if (user is null || !user.IsActive || !await users.IsInRoleAsync(user, ApplicationRoles.Doctor))
+                return Results.Conflict(new { message = "حساب داخلی فعال پزشک پیدا نشد." });
+
+            var resetToken = await users.GeneratePasswordResetTokenAsync(user);
+            var resetResult = await users.ResetPasswordAsync(user, resetToken, request.NewPassword);
+            if (!resetResult.Succeeded)
+                return Results.ValidationProblem(resetResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            await users.UpdateSecurityStampAsync(user);
+            return Results.Ok(new { message = "رمز عبور پزشک با موفقیت بازنشانی شد؛ رمز موقت را امن به پزشک تحویل دهید." });
+        })
+        .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
+        .WithName("ResetInternalDoctorPassword")
+        .WithSummary("بازنشانی رمز حساب داخلی پزشک و ابطال نشست‌های قبلی.");
+
         group.MapPost("/change-password", async (
             ChangeInternalPasswordRequest request,
             ClaimsPrincipal principal,
@@ -327,4 +391,5 @@ public sealed record CreateInternalPatientAccountRequest(
     string Password,
     bool MobileNumberVerifiedByStaff);
 
+public sealed record ResetInternalAccountPasswordRequest(string NewPassword);
 public sealed record ChangeInternalPasswordRequest(string CurrentPassword, string NewPassword);
