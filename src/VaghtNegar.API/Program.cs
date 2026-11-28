@@ -15,7 +15,7 @@ var keycloakAuthority = builder.Configuration["Keycloak:Authority"]
 var keycloakAudience = builder.Configuration["Keycloak:Audience"] ?? "vaghtnegar-api";
 var internalIssuer = builder.Configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
 var internalAudience = builder.Configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
-var internalSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"];
+var internalSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"] ??\n    (builder.Environment.IsDevelopment() ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026" : null);
 
 builder.Services.AddSwaggerGen();
 builder.Services.AddEndpointsApiExplorer();
