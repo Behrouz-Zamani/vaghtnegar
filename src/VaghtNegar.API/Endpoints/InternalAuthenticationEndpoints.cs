@@ -38,11 +38,12 @@ public static class InternalAuthenticationEndpoints
             if (mobile.Length < 10 || string.IsNullOrWhiteSpace(request.DisplayName))
                 return Results.BadRequest(new { message = "نام و شماره موبایل معتبر الزامی است." });
 
-            if (!await roles.RoleExistsAsync(ApplicationRoles.SuperAdmin))
+            foreach (var roleName in ApplicationRoles.All)
             {
-                var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(ApplicationRoles.SuperAdmin));
+                if (await roles.RoleExistsAsync(roleName)) continue;
+                var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(roleName));
                 if (!roleResult.Succeeded)
-                    return Results.Problem("ایجاد نقش مدیر ارشد ناموفق بود.", statusCode: 500);
+                    return Results.Problem("ایجاد نقش‌های سامانه ناموفق بود.", statusCode: 500);
             }
 
             var user = new ApplicationUser
@@ -104,7 +105,10 @@ public static class InternalAuthenticationEndpoints
 
             var issuer = configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
             var audience = configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
-            var key = configuration["Authentication:Jwt:SigningKey"] ??\n                (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"\n                    ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026"\n                    : null);
+            var key = configuration["Authentication:Jwt:SigningKey"] ??
+                (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"
+                    ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026"
+                    : null);
             if (string.IsNullOrWhiteSpace(key) || Encoding.UTF8.GetByteCount(key) < 32)
                 return Results.Problem("کلید امضای JWT باید حداقل ۳۲ بایت باشد.", statusCode: 500);
 
@@ -147,4 +151,5 @@ public sealed record InternalLoginResponse(
     string DisplayName,
     string MobileNumber,
     IReadOnlyList<string> Roles);
-\npublic sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);\n
+
+public sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);
