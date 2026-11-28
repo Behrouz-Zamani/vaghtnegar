@@ -99,9 +99,9 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
         SendAsync("PUT", $"bff/api/v1/doctors/{id}/identity", new { identityUserId }, ct);
 
     public Task<AdminMutationResult> CreateInternalDoctorAccountAsync(
-        Guid doctorId, string mobileNumber, string displayName, string password, CancellationToken ct = default) =>
+        Guid doctorId, string mobileNumber, string displayName, string nationalId, CancellationToken ct = default) =>
         SendAsync("POST", "bff/api/v1/internal-auth/doctor-accounts",
-            new { doctorId, mobileNumber, displayName, password }, ct);
+            new { doctorId, mobileNumber, displayName, nationalId }, ct);
 
     public Task<ApiReadResult<AdminDoctorItem>> GetMyDoctorResultAsync(CancellationToken ct = default) =>
         TryGetItemResultAsync<AdminDoctorItem>("bff/api/v1/me/doctor", ct, allowNotFound: true);
@@ -243,10 +243,10 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
             new { identityUserId, mobileNumberVerifiedByStaff }, ct);
 
     public Task<AdminMutationResult> CreateInternalPatientAccountAsync(
-        Guid patientId, string mobileNumber, string displayName, string password,
+        Guid patientId, string mobileNumber, string displayName, string nationalId,
         bool mobileNumberVerifiedByStaff, CancellationToken ct = default) =>
         SendAsync("POST", "bff/api/v1/internal-auth/patient-accounts",
-            new { patientId, mobileNumber, displayName, password, mobileNumberVerifiedByStaff }, ct);
+            new { patientId, mobileNumber, displayName, nationalId, mobileNumberVerifiedByStaff }, ct);
 
     public Task<AdminMutationResult> ChangeMyPasswordAsync(
         string currentPassword, string newPassword, CancellationToken ct = default) =>
