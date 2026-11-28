@@ -11,6 +11,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public string DisplayName { get; set; } = string.Empty;
     public string? MobileNumber { get; set; }
     public bool IsMobileVerified { get; set; }
+    public bool MustChangePassword { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public bool IsActive { get; set; } = true;
 }
