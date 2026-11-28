@@ -15,7 +15,10 @@ var keycloakAuthority = builder.Configuration["Keycloak:Authority"]
 var keycloakAudience = builder.Configuration["Keycloak:Audience"] ?? "vaghtnegar-api";
 var internalIssuer = builder.Configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
 var internalAudience = builder.Configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
-var internalSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"] ??\n    (builder.Environment.IsDevelopment() ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026" : null);
+var internalSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"] ??
+    (builder.Environment.IsDevelopment()
+        ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026"
+        : throw new InvalidOperationException("Authentication:Jwt:SigningKey must be configured outside Development."));
 
 builder.Services.AddSwaggerGen();
 builder.Services.AddEndpointsApiExplorer();
@@ -98,12 +101,10 @@ builder.Services.AddAuthentication("BearerOrInternal")
             ValidateAudience = true,
             ValidAudience = internalAudience,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = string.IsNullOrWhiteSpace(internalSigningKey)
-                ? new SymmetricSecurityKey(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
-                : new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(internalSigningKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(internalSigningKey)),
             ValidateLifetime = true,
             NameClaimType = JwtRegisteredClaimNames.UniqueName,
-            RoleClaimType = ClaimTypes.Role,
+            RoleClaimType = "role",
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
