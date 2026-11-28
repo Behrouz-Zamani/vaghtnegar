@@ -1,4 +1,5 @@
 @page "/login"
+@layout VaghtNegar.Web.Components.Layout.EmptyLayout
 @using System.ComponentModel.DataAnnotations
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
@@ -66,13 +67,16 @@
                 Navigation.NavigateTo(string.IsNullOrWhiteSpace(destination) ? "/" : destination, forceLoad: true);
                 return;
             }
-            _error = result.Status == 401
-                ? "شماره موبایل یا رمز عبور صحیح نیست."
-                : "ورود انجام نشد. لطفاً دوباره تلاش کنید.";
+            _error = result.Status switch
+            {
+                401 => "شماره موبایل یا رمز عبور صحیح نیست.",
+                0 => $"ارتباط با سرویس ورود برقرار نشد: {result.Body}",
+                _ => $"ورود انجام نشد (کد {result.Status}). {result.Body}"
+            };
         }
-        catch (JSException)
+        catch (JSException ex)
         {
-            _error = "ارتباط با سرور برقرار نشد.";
+            _error = $"خطای ارتباط صفحه ورود: {ex.Message}";
         }
         finally
         {
