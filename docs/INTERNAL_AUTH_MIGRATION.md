@@ -32,6 +32,7 @@ dotnet ef database update --project .\src\VaghtNegar.Infrastructure\VaghtNegar.I
 This stage also adds:
 - `POST /api/v1/internal-auth/login`: verifies mobile/password using ASP.NET Core Identity lockout checks and issues an eight-hour signed JWT.
 - `POST /api/v1/internal-auth/doctor-accounts`: SuperAdmin-only account provisioning. Creates a Doctor-role account and links its GUID to the selected doctor record inside one database transaction; it cannot overwrite an existing link.
+- `POST /api/v1/internal-auth/patient-accounts`: SuperAdmin-only account provisioning. Creates a Patient-role account and atomically links it to an active patient record. The supplied mobile must match the mobile already stored on that record, and staff must explicitly attest that they checked the patient's identity/mobile. This is not an OTP verification; `PhoneNumberConfirmed` and `IsMobileVerified` remain false.
 - `POST /api/v1/internal-auth/bootstrap-superadmin`: one-time first-admin provisioning, protected by `Authentication:BootstrapSecret`; it creates the five application roles and the first SuperAdmin only when no SuperAdmin exists.
 - The API accepts both legacy Keycloak bearer tokens and the new internal JWTs side by side.
 - The Web app now uses an internal login screen at `/login`; the server exchanges credentials with the API, then creates an HttpOnly, Secure, SameSite=Lax cookie. The BFF forwards the internal access token to the API.
@@ -65,7 +66,9 @@ Invoke-RestMethod -Method Post `
 
 The bootstrap endpoint returns a conflict after the first SuperAdmin exists. Keep the bootstrap secret private and remove it from the process environment after use. Then open `https://localhost:7290/login` and sign in with the created mobile/password.
 
-After login, a SuperAdmin can create a doctor's internal account through the API (Swagger in Development):
+After login, a SuperAdmin can create a doctor's internal account through the clinic-management page. Patient accounts can be created from Admin > Patients; the action is visible only to SuperAdmin and the mobile number is read-only to prevent linking a different number. For API testing, the request shapes are below.
+
+A SuperAdmin can also create a doctor's internal account through the API (Swagger in Development):
 
 ```json
 {
@@ -80,17 +83,18 @@ Send this body to `POST /api/v1/internal-auth/doctor-accounts` with the SuperAdm
 
 ### Current scope limitations
 
-- Public self-registration is intentionally not enabled yet: the project has no SMS/OTP provider configured, and the existing patient-linking rule requires verified mobile ownership. Do not mark a mobile as verified or link a Patient record until an actual OTP flow is in place.
-- The first bootstrap account receives only the SuperAdmin role. Doctor and patient account provisioning and safe linking to existing records are the next stage.
+- Public self-registration is intentionally not enabled yet: the project has no SMS/OTP provider configured. Patient account creation is restricted to SuperAdmin and requires staff to attest that the supplied mobile matches the existing patient record. This is an operational identity check, not proof of OTP ownership.
+- The first bootstrap account receives only the SuperAdmin role. Doctor and patient accounts are provisioned by SuperAdmin against existing records; public self-registration and automated phone verification remain future work.
 - The internal JWT currently lasts eight hours; refresh-token rotation and revocation are not implemented yet. The Web session is bounded to the same lifetime.
 
 ## Next stages
 1. Add internal registration/login/logout endpoints and short-lived signed access tokens.
 2. Change the Web login flow to a secure HttpOnly cookie and have the BFF forward the internal access token.
-3. Add controlled account provisioning and role assignment for staff; never allow public users to self-assign privileged roles.
-4. Link Patient/Doctor rows to the new internal user GUID using explicit verified mappings. Keep old Keycloak subject columns until reconciliation is complete.
-5. Update booking, doctor portal, patient portal and medical-record identity resolution to use the internal user ID.
-6. Test all roles and booking/payment flows, then remove Keycloak only in a separate final change.
+3. Add controlled account provisioning for remaining staff roles; never allow public users to self-assign privileged roles.
+4. Migrate existing Keycloak-linked Patient/Doctor accounts through a reviewed reconciliation process. Keep old Keycloak subject columns until reconciliation is complete.
+5. Update booking, doctor portal, patient portal and medical-record identity resolution to use the internal user ID where any legacy assumptions remain.
+6. Add real SMS/OTP verification before enabling public patient self-registration.
+7. Test all roles and booking/payment flows, then remove Keycloak only in a separate final change.
 
 ## Security notes
 - Mobile verification is represented in the model but no SMS/OTP provider is configured by this change.
