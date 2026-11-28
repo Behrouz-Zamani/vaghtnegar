@@ -122,3 +122,46 @@
   .admin-verification-box small{max-width:calc(100% - 29px);margin-right:29px}
   .table-wrap td[colspan="6"]{min-width:0}
 }
+
+
+/* Medical records workspace */
+.medical-record-layout{display:grid;grid-template-columns:minmax(235px,.78fr) minmax(0,2fr);gap:16px;align-items:start}
+.medical-patient-list{position:sticky;top:18px}
+.medical-patient-option{display:flex;align-items:center;gap:10px;width:100%;padding:11px 9px;margin-top:7px;text-align:right;background:#fff;border:1px solid #edf1ef;border-radius:11px;cursor:pointer;font:inherit;min-width:0}
+.medical-patient-option:hover,.medical-patient-option.selected{background:#f2faf7;border-color:#9bcdbd}
+.medical-patient-avatar{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:12px;background:#e7f4ef;color:#18816f;font-size:18px}
+.medical-patient-avatar.large{width:50px;height:50px;flex-basis:50px;font-size:23px}
+.medical-patient-text{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.medical-patient-text strong{font-size:11px;color:#38534c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.medical-patient-text small{font-size:9px;color:#8b9a96}
+.medical-patient-arrow{color:#9ab8ad;font-size:20px}
+.medical-record-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.medical-empty{text-align:center;padding:55px 20px}
+.medical-empty-icon{margin:0 auto 12px;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:#eaf5f1;color:#0f766e;font-size:25px}
+.medical-empty h2{font-size:15px;color:#304b45;margin:0}
+.medical-empty p{font-size:10px;color:#8b9995;line-height:2}
+.medical-record-header{display:flex;align-items:center;gap:13px}
+.medical-record-identity{flex:1;min-width:0}
+.medical-record-identity h2{font-size:16px;color:#304b45;margin:0 0 5px}
+.medical-record-identity>span{font-size:10px;color:#899993}
+.medical-background-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.medical-background-grid>div{padding:13px;background:#f8fbfa;border:1px solid #edf2ef;border-radius:10px;min-width:0}
+.medical-background-grid small{font-size:9px;color:#0f766e;font-weight:700}
+.medical-background-grid p{font-size:10px;color:#657670;line-height:2;white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 0}
+.medical-timeline{border-right:2px solid #dcece5;margin:8px 9px 0 0;padding:0 18px 0 0}
+.medical-timeline-item{position:relative;padding:0 0 19px}
+.medical-timeline-item:last-child{padding-bottom:0}
+.medical-timeline-dot{position:absolute;right:-25px;top:4px;width:12px;height:12px;border:3px solid #fff;border-radius:50%;background:#15927d;box-shadow:0 0 0 2px #b9dfd1}
+.medical-timeline-date{font-size:9px;color:#91a19b;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.medical-timeline-item h3{font-size:12px;color:#31564b;margin:0 0 7px}
+.medical-timeline-item p{font-size:10px;line-height:2;color:#6f807a;margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.medical-timeline-item p strong{color:#42655a}
+.medical-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.medical-field{display:flex;flex-direction:column;gap:6px;font-size:10px;color:#71817d;min-width:0}
+.medical-field.full{grid-column:1/-1}
+.medical-field textarea{resize:vertical;min-height:72px;line-height:1.9}
+.medical-background-editor{margin-top:18px;padding:15px;background:#f7faf9;border:1px solid #e6efeb;border-radius:11px}
+.medical-background-editor h3{font-size:11px;color:#31584d;margin:0 0 12px}
+.medical-form-actions{display:flex;justify-content:flex-start;margin-top:15px}
+@media(max-width:850px){.medical-record-layout{grid-template-columns:1fr}.medical-patient-list{position:static}.medical-patient-list .panel-heading{margin-bottom:8px}}
+@media(max-width:600px){.medical-background-grid,.medical-form-grid{grid-template-columns:1fr}.medical-field.full{grid-column:auto}.medical-record-header{align-items:flex-start;flex-wrap:wrap}.medical-record-header>.admin-status{margin-right:62px}.medical-background-grid{gap:8px}.medical-patient-option{padding:9px}}
