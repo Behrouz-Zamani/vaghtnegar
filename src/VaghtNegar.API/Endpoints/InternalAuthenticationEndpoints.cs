@@ -133,7 +133,7 @@ public static class InternalAuthenticationEndpoints
             VaghtNegarDbContext db,
             CancellationToken ct) =>
         {
-            var mobile = NormalizeMobile(request.MobileNumber);
+            var mobile = NormalizeMobile(request.MobileNumber ?? string.Empty);
             if (request.PatientId == Guid.Empty || mobile.Length < 10 || mobile.Length > 20 ||
                 string.IsNullOrWhiteSpace(request.DisplayName) ||
                 string.IsNullOrWhiteSpace(request.Password))
@@ -149,6 +149,8 @@ public static class InternalAuthenticationEndpoints
                 return Results.Conflict(new { message = "برای پرونده غیرفعال امکان ایجاد حساب وجود ندارد." });
             if (!string.IsNullOrWhiteSpace(patient.IdentityUserId))
                 return Results.Conflict(new { message = "این بیمار از قبل به یک حساب کاربری متصل است." });
+            if (!string.Equals(NormalizeMobile(patient.MobileNumber), mobile, StringComparison.Ordinal))
+                return Results.BadRequest(new { message = "شماره موبایل حساب باید با شماره ثبت‌شده در پرونده بیمار یکسان باشد؛ ابتدا پرونده را ویرایش کنید." });
             if (await users.Users.AnyAsync(x => x.MobileNumber == mobile, ct))
                 return Results.Conflict(new { message = "این شماره موبایل قبلاً برای یک حساب ثبت شده است." });
 
