@@ -2,6 +2,16 @@
 @attribute [Authorize]
 @inject VaghtNegarApiClient ApiClient
 
+@using Microsoft.AspNetCore.Components
+
+@if (Required)
+{
+    <div class="notice-card" role="alert">
+        <strong>تغییر رمز عبور الزامی است</strong>
+        <p>برای فعال‌شدن دسترسی به پنل، رمز اولیه خود را با یک رمز قوی و اختصاصی جایگزین کنید.</p>
+    </div>
+}
+
 <PageTitle>امنیت حساب | وقت‌نگار</PageTitle>
 
 <section class="page-heading">
@@ -44,6 +54,9 @@
 </section>
 
 @code {
+    [SupplyParameterFromQuery(Name = "required")]
+    public bool Required { get; set; }
+
     private string currentPassword = "";
     private string newPassword = "";
     private string confirmPassword = "";
@@ -93,7 +106,7 @@
         currentPassword = "";
         newPassword = "";
         confirmPassword = "";
-        ShowFeedback("رمز عبور تغییر کرد. اکنون خارج شوید و با رمز جدید دوباره وارد شوید.", false);
+        ShowFeedback("رمز عبور تغییر کرد. برای فعال‌شدن دسترسی، خارج شوید و با رمز جدید دوباره وارد شوید.", false);
     }
 
     private void ShowFeedback(string message, bool isError)
