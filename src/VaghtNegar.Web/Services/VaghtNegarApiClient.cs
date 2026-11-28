@@ -253,6 +253,16 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
         SendAsync("POST", "bff/api/v1/internal-auth/change-password",
             new { currentPassword, newPassword }, ct);
 
+    public Task<AdminMutationResult> ResetPatientPasswordAsync(
+        Guid patientId, string newPassword, CancellationToken ct = default) =>
+        SendAsync("POST", $"bff/api/v1/internal-auth/patient-accounts/{patientId}/reset-password",
+            new { newPassword }, ct);
+
+    public Task<AdminMutationResult> ResetDoctorPasswordAsync(
+        Guid doctorId, string newPassword, CancellationToken ct = default) =>
+        SendAsync("POST", $"bff/api/v1/internal-auth/doctor-accounts/{doctorId}/reset-password",
+            new { newPassword }, ct);
+
     public async Task<List<AvailableSlotItem>> GetAvailableSlotsAsync(
         Guid doctorId, string jalaliDate, CancellationToken ct = default)
     {
