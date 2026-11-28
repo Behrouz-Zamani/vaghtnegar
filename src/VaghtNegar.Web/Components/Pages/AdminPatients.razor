@@ -177,9 +177,10 @@
                                             <label>نام نمایشی
                                                 <input class="admin-input" @bind="accountDisplayName" maxlength="150" />
                                             </label>
-                                            <label>رمز عبور اولیه
-                                                <input class="admin-input" @bind="accountPassword" type="password" minlength="8" autocomplete="new-password" dir="ltr" />
+                                            <label>کد ملی (رمز اولیه)
+                                                <input class="admin-input" @bind="accountNationalId" type="text" inputmode="numeric" maxlength="10" autocomplete="off" dir="ltr" />
                                             </label>
+                                            <small>کد ملی فقط برای ساخت رمز اولیه استفاده می‌شود؛ کاربر در اولین ورود باید رمز را تغییر دهد.</small>
                                         </div>
                                         <div class="admin-verification-box">
                                             <label class="admin-verification-toggle">
@@ -241,7 +242,7 @@
     private string resetPassword = "";
     private string accountMobileNumber = "";
     private string accountDisplayName = "";
-    private string accountPassword = "";
+    private string accountNationalId = "";
     private bool accountMobileVerifiedByStaff;
     private string searchTerm = "";
     private string firstName = "";
@@ -370,7 +371,7 @@
         creatingAccountPatientId = patient.Id;
         accountMobileNumber = patient.MobileNumber;
         accountDisplayName = $"{patient.FirstName} {patient.LastName}".Trim();
-        accountPassword = "";
+        accountNationalId = "";
         accountMobileVerifiedByStaff = false;
         linkingPatientId = null;
         editorOpen = false;
@@ -390,14 +391,14 @@
     {
         if (string.IsNullOrWhiteSpace(accountMobileNumber) ||
             string.IsNullOrWhiteSpace(accountDisplayName) ||
-            string.IsNullOrWhiteSpace(accountPassword))
+            string.IsNullOrWhiteSpace(accountNationalId))
         {
-            ShowFeedback("شماره موبایل، نام نمایشی و رمز عبور الزامی است.", true);
+            ShowFeedback("شماره موبایل، نام نمایشی و کد ملی الزامی است.", true);
             return;
         }
-        if (accountPassword.Length < 8)
+        if (accountNationalId.Length != 10)
         {
-            ShowFeedback("رمز عبور اولیه باید حداقل ۸ کاراکتر باشد.", true);
+            ShowFeedback("کد ملی باید ۱۰ رقم باشد.", true);
             return;
         }
         if (!accountMobileVerifiedByStaff)
@@ -409,7 +410,7 @@
         saving = true;
         var result = await ApiClient.CreateInternalPatientAccountAsync(
             patient.Id, accountMobileNumber.Trim(), accountDisplayName.Trim(),
-            accountPassword, accountMobileVerifiedByStaff);
+            accountNationalId, accountMobileVerifiedByStaff);
         saving = false;
 
         if (!result.Succeeded)
@@ -420,7 +421,7 @@
 
         CloseAccountEditor();
         await LoadPatientsAsync();
-        ShowFeedback("حساب داخلی بیمار با نقش Patient ساخته و به پرونده متصل شد.", false);
+        ShowFeedback("حساب بیمار ساخته شد. رمز اولیه کد ملی است و در اولین ورود باید تغییر کند.", false);
     }
 
     private void OpenPasswordReset(PatientListItem patient)
@@ -457,7 +458,7 @@
         }
 
         ClosePasswordReset();
-        ShowFeedback("رمز حساب داخلی بیمار بازنشانی شد. رمز موقت را امن به بیمار تحویل دهید.", false);
+        ShowFeedback("رمز بیمار بازنشانی شد؛ در ورود بعدی فقط امکان تغییر رمز دارد.", false);
     }
 
     private void CloseLinkEditor()
