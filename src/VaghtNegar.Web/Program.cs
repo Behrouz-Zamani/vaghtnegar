@@ -144,65 +144,85 @@ app.MapGet("/account/login", (string? returnUrl) =>
     .AllowAnonymous();
 
 app.MapPost("/account/login", async (
-    InternalWebLoginRequest request,
+    HttpRequest request,
     HttpContext context,
     IHttpClientFactory clients,
     CancellationToken cancellationToken) =>
 {
-    if (string.IsNullOrWhiteSpace(request.MobileNumber) || string.IsNullOrWhiteSpace(request.Password))
-        return Results.BadRequest(new { message = "شماره موبایل و رمز عبور الزامی است." });
+    if (!request.HasFormContentType)
+        return Results.Redirect("/login?error=invalid");
 
-    using var apiResponse = await clients.CreateClient("VaghtNegarApi")
-        .PostAsJsonAsync("api/v1/internal-auth/login",
-            new { mobileNumber = request.MobileNumber, password = request.Password }, cancellationToken);
+    var form = await request.ReadFormAsync(cancellationToken);
+    var mobileNumber = form["mobileNumber"].ToString().Trim();
+    var password = form["password"].ToString();
+    var rememberMe = form["rememberMe"] is "true" or "on" or "1";
+    var returnUrl = form["returnUrl"].ToString();
 
-    if (!apiResponse.IsSuccessStatusCode)
+    if (string.IsNullOrWhiteSpace(mobileNumber) || string.IsNullOrWhiteSpace(password))
+        return Results.Redirect("/login?error=invalid");
+
+    try
     {
-        var status = apiResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized
-            ? StatusCodes.Status401Unauthorized
-            : (int)apiResponse.StatusCode;
-        return Results.Json(new { message = status == 401
-            ? "شماره موبایل یا رمز عبور صحیح نیست."
-            : "ورود انجام نشد. تنظیمات سرور را بررسی کنید." }, statusCode: status);
+        using var apiResponse = await clients.CreateClient("VaghtNegarApi")
+            .PostAsJsonAsync("api/v1/internal-auth/login",
+                new { mobileNumber, password }, cancellationToken);
+
+        if (!apiResponse.IsSuccessStatusCode)
+        {
+            var error = apiResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                ? "invalid"
+                : "server";
+            return Results.Redirect($"/login?error={error}");
+        }
+
+        using var payload = await System.Text.Json.JsonDocument.ParseAsync(
+            await apiResponse.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+        var root = payload.RootElement;
+        var accessToken = root.GetProperty("accessToken").GetString();
+        var userId = root.GetProperty("userId").GetGuid();
+        var displayName = root.GetProperty("displayName").GetString() ?? "کاربر";
+        var mobile = root.GetProperty("mobileNumber").GetString() ?? mobileNumber;
+        var roles = root.GetProperty("roles").EnumerateArray().Select(x => x.GetString())
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return Results.Redirect("/login?error=server");
+
+        var claims = new List<Claim>
+        {
+            new("sub", userId.ToString()),
+            new(ClaimTypes.NameIdentifier, userId.ToString()),
+            new(ClaimTypes.Name, displayName),
+            new("preferred_username", mobile),
+            new("mobile_number", mobile)
+        };
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+
+        var identity = new ClaimsIdentity(claims,
+            CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
+        var properties = new AuthenticationProperties
+        {
+            IsPersistent = rememberMe,
+            AllowRefresh = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8)
+        };
+        properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = accessToken }]);
+
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity), properties);
+
+        return Results.Redirect(IsLocalUrl(returnUrl) ? returnUrl : "/");
     }
-
-    using var payload = await System.Text.Json.JsonDocument.ParseAsync(
-        await apiResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-    var root = payload.RootElement;
-    var accessToken = root.GetProperty("accessToken").GetString();
-    var userId = root.GetProperty("userId").GetGuid();
-    var displayName = root.GetProperty("displayName").GetString() ?? "کاربر";
-    var mobile = root.GetProperty("mobileNumber").GetString() ?? request.MobileNumber;
-    var roles = root.GetProperty("roles").EnumerateArray().Select(x => x.GetString())
-        .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
-
-    if (string.IsNullOrWhiteSpace(accessToken))
-        return Results.Problem("توکن ورود از سرور دریافت نشد.", statusCode: 502);
-
-    var claims = new List<Claim>
+    catch (HttpRequestException)
     {
-        new("sub", userId.ToString()),
-        new(ClaimTypes.NameIdentifier, userId.ToString()),
-        new(ClaimTypes.Name, displayName),
-        new("preferred_username", mobile),
-        new("mobile_number", mobile)
-    };
-    claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
-
-    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme,
-        ClaimTypes.Name, ClaimTypes.Role);
-    var properties = new AuthenticationProperties
+        return Results.Redirect("/login?error=connection");
+    }
+    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
     {
-        IsPersistent = request.RememberMe,
-        AllowRefresh = true,
-        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8)
-    };
-    properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = accessToken }]);
-    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
-        new ClaimsPrincipal(identity), properties);
-
-    return Results.Ok(new { succeeded = true, redirectUrl = IsLocalUrl(request.ReturnUrl) ? request.ReturnUrl : "/" });
-}).AllowAnonymous();
+        return Results.Redirect("/login?error=connection");
+    }
+}).DisableAntiforgery().AllowAnonymous();
 
 app.MapGet("/account/logout", async (HttpContext context) =>
 {
