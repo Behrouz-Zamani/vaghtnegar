@@ -92,7 +92,8 @@ else
                 <div class="admin-form-grid">
                     <label>شماره موبایل<input class="admin-input" dir="ltr" inputmode="tel" @bind="accountMobileNumber" maxlength="20" /></label>
                     <label>نام نمایشی<input class="admin-input" @bind="accountDisplayName" maxlength="150" /></label>
-                    <label>رمز عبور اولیه<input class="admin-input" type="password" @bind="accountPassword" autocomplete="new-password" minlength="8" /></label>
+                    <label>کد ملی (رمز اولیه)<input class="admin-input" type="text" inputmode="numeric" dir="ltr" maxlength="10" @bind="accountNationalId" autocomplete="off" /></label>
+                    <small>کد ملی فقط رمز اولیه است و پزشک در اولین ورود باید آن را تغییر دهد.</small>
                 </div>
                 <div class="admin-form-actions">
                     <button class="btn btn-primary" disabled="@saving" @onclick="CreateDoctorAccountAsync">@(saving ? "در حال ایجاد حساب..." : "ایجاد و اتصال حساب")</button>
@@ -217,7 +218,7 @@ else
     private string resetPassword = "";
     private string accountMobileNumber = "";
     private string accountDisplayName = "";
-    private string accountPassword = "";
+    private string accountNationalId = "";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -298,7 +299,7 @@ else
         }
 
         CloseDoctorPasswordReset();
-        ShowFeedback("رمز حساب داخلی پزشک بازنشانی شد. رمز موقت را امن به پزشک تحویل دهید.", false);
+        ShowFeedback("رمز پزشک بازنشانی شد؛ در ورود بعدی فقط امکان تغییر رمز دارد.", false);
     }
 
     private void NewClinic()
@@ -386,24 +387,24 @@ else
         accountDoctorId = doctor.Id;
         accountMobileNumber = "";
         accountDisplayName = $"دکتر {doctor.FirstName} {doctor.LastName}";
-        accountPassword = "";
+        accountNationalId = "";
         feedback = null;
     }
 
     private async Task CreateDoctorAccountAsync()
     {
-        if (accountDoctorId is not Guid doctorId || string.IsNullOrWhiteSpace(accountMobileNumber) || string.IsNullOrWhiteSpace(accountDisplayName) || string.IsNullOrWhiteSpace(accountPassword))
-        { ShowFeedback("تمام فیلدهای حساب پزشک الزامی است.", true); return; }
-        if (accountPassword.Length < 8)
-        { ShowFeedback("رمز عبور باید حداقل ۸ کاراکتر باشد.", true); return; }
+        if (accountDoctorId is not Guid doctorId || string.IsNullOrWhiteSpace(accountMobileNumber) || string.IsNullOrWhiteSpace(accountDisplayName) || string.IsNullOrWhiteSpace(accountNationalId))
+        { ShowFeedback("شماره موبایل، نام نمایشی و کد ملی الزامی است.", true); return; }
+        if (accountNationalId.Length != 10)
+        { ShowFeedback("کد ملی باید ۱۰ رقم باشد.", true); return; }
         saving = true;
-        var result = await ApiClient.CreateInternalDoctorAccountAsync(doctorId, accountMobileNumber.Trim(), accountDisplayName.Trim(), accountPassword);
+        var result = await ApiClient.CreateInternalDoctorAccountAsync(doctorId, accountMobileNumber.Trim(), accountDisplayName.Trim(), accountNationalId);
         saving = false;
         if (!result.Succeeded) { ShowFeedback(result.Message, true); return; }
         accountDoctorId = null;
-        accountPassword = "";
+        accountNationalId = "";
         await ReloadAsync();
-        ShowFeedback("حساب داخلی پزشک ساخته و به پرونده او متصل شد.", false);
+        ShowFeedback("حساب پزشک ساخته شد. رمز اولیه کد ملی است و در اولین ورود باید تغییر کند.", false);
     }
 
     private void ShowFeedback(string message, bool isError) { feedback = message; feedbackIsError = isError; }
