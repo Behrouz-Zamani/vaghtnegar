@@ -38,7 +38,7 @@ builder.Services.AddAuthentication("BearerOrInternal")
                     if (string.Equals(token.Issuer, internalIssuer, StringComparison.Ordinal))
                         return "InternalBearer";
                 }
-                catch (System.IdentityModel.Tokens.Jwt.SecurityTokenException) { }
+                catch (Microsoft.IdentityModel.Tokens.SecurityTokenException) { }
                 catch (ArgumentException) { }
             }
             return "KeycloakBearer";
