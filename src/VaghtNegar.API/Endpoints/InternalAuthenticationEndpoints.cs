@@ -126,6 +126,76 @@ public static class InternalAuthenticationEndpoints
         .WithName("CreateInternalDoctorAccount")
         .WithSummary("ایجاد حساب داخلی پزشک و اتصال اتمیک آن به پرونده پزشک.");
 
+        group.MapPost("/patient-accounts", async (
+            CreateInternalPatientAccountRequest request,
+            UserManager<ApplicationUser> users,
+            RoleManager<IdentityRole<Guid>> roles,
+            VaghtNegarDbContext db,
+            CancellationToken ct) =>
+        {
+            var mobile = NormalizeMobile(request.MobileNumber);
+            if (request.PatientId == Guid.Empty || mobile.Length < 10 || mobile.Length > 20 ||
+                string.IsNullOrWhiteSpace(request.DisplayName) ||
+                string.IsNullOrWhiteSpace(request.Password))
+                return Results.BadRequest(new { message = "شناسه بیمار، نام، موبایل و رمز عبور معتبر الزامی است." });
+
+            if (!request.MobileNumberVerifiedByStaff)
+                return Results.BadRequest(new { message = "پیش از ایجاد حساب، تطبیق شماره موبایل بیمار باید توسط کارمند مجاز تأیید شود." });
+
+            var patient = await db.Patients.SingleOrDefaultAsync(x => x.Id == request.PatientId, ct);
+            if (patient is null)
+                return Results.NotFound(new { message = "پرونده بیمار پیدا نشد." });
+            if (!patient.IsActive)
+                return Results.Conflict(new { message = "برای پرونده غیرفعال امکان ایجاد حساب وجود ندارد." });
+            if (!string.IsNullOrWhiteSpace(patient.IdentityUserId))
+                return Results.Conflict(new { message = "این بیمار از قبل به یک حساب کاربری متصل است." });
+            if (await users.Users.AnyAsync(x => x.MobileNumber == mobile, ct))
+                return Results.Conflict(new { message = "این شماره موبایل قبلاً برای یک حساب ثبت شده است." });
+
+            if (!await roles.RoleExistsAsync(ApplicationRoles.Patient))
+                return Results.Problem("نقش Patient ایجاد نشده است؛ ابتدا حساب مدیر ارشد را راه‌اندازی کنید.", statusCode: 500);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var user = new ApplicationUser
+            {
+                UserName = mobile,
+                MobileNumber = mobile,
+                PhoneNumber = mobile,
+                DisplayName = request.DisplayName.Trim(),
+                IsActive = true,
+                // Staff confirmation is an operational identity check, not an OTP.
+                // Keep Identity's phone-confirmed flag false until a real verification flow exists.
+                PhoneNumberConfirmed = false,
+                IsMobileVerified = false
+            };
+
+            var createResult = await users.CreateAsync(user, request.Password);
+            if (!createResult.Succeeded)
+                return Results.ValidationProblem(createResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            var roleResult = await users.AddToRoleAsync(user, ApplicationRoles.Patient);
+            if (!roleResult.Succeeded)
+                return Results.Problem("اختصاص نقش بیمار ناموفق بود.", statusCode: 500);
+
+            patient.LinkIdentityAccount(user.Id.ToString(), mobileNumberVerified: true);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return Results.Created($"/api/v1/patients/{patient.Id}/internal-account",
+                new
+                {
+                    patientId = patient.Id,
+                    userId = user.Id,
+                    mobileNumber = mobile,
+                    role = ApplicationRoles.Patient,
+                    phoneNumberConfirmed = user.PhoneNumberConfirmed
+                });
+        })
+        .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
+        .WithName("CreateInternalPatientAccount")
+        .WithSummary("ایجاد حساب داخلی بیمار و اتصال اتمیک آن به پرونده بیمار.");
+
         group.MapPost("/login", async (
             InternalLoginRequest request,
             UserManager<ApplicationUser> users,
@@ -210,3 +280,9 @@ public sealed record InternalLoginResponse(
 public sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);
 
 public sealed record CreateInternalDoctorAccountRequest(Guid DoctorId, string MobileNumber, string DisplayName, string Password);
+public sealed record CreateInternalPatientAccountRequest(
+    Guid PatientId,
+    string MobileNumber,
+    string DisplayName,
+    string Password,
+    bool MobileNumberVerifiedByStaff);
