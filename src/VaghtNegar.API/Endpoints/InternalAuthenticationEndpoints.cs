@@ -266,11 +266,13 @@ public static class InternalAuthenticationEndpoints
                 return Results.BadRequest(new { message = "رمز عبور فعلی و رمز عبور جدید الزامی است." });
 
             var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
-            if (!Guid.TryParse(subject, out var userId))
+            var tokenSecurityStamp = principal.FindFirstValue("security_stamp");
+            if (!Guid.TryParse(subject, out var userId) || string.IsNullOrWhiteSpace(tokenSecurityStamp))
                 return Results.Unauthorized();
 
             var user = await users.FindByIdAsync(userId.ToString());
-            if (user is null || !user.IsActive)
+            if (user is null || !user.IsActive ||
+                !string.Equals(user.SecurityStamp, tokenSecurityStamp, StringComparison.Ordinal))
                 return Results.Unauthorized();
 
             var changeResult = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
