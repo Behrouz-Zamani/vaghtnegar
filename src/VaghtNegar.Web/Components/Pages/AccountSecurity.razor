@@ -23,6 +23,12 @@
 @if (!string.IsNullOrWhiteSpace(feedback))
 {
     <div class="admin-feedback @(feedbackIsError ? "error" : "success")" role="status">@feedback</div>
+    @if (passwordChanged)
+    {
+        <div class="admin-form-actions">
+            <a class="btn btn-primary" href="/account/logout">خروج و ورود مجدد با رمز جدید</a>
+        </div>
+    }
 }
 
 <section class="panel-card admin-section">
@@ -63,6 +69,7 @@
     private string? feedback;
     private bool feedbackIsError;
     private bool saving;
+    private bool passwordChanged;
 
     private async Task ChangePasswordAsync()
     {
@@ -103,6 +110,7 @@
             return;
         }
 
+        passwordChanged = true;
         currentPassword = "";
         newPassword = "";
         confirmPassword = "";
