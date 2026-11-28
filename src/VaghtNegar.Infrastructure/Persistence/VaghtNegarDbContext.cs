@@ -11,6 +11,8 @@ public sealed class VaghtNegarDbContext(DbContextOptions<VaghtNegarDbContext> op
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentBookingRequest> AppointmentBookingRequests => Set<AppointmentBookingRequest>();
     public DbSet<DoctorWorkingHour> DoctorWorkingHours => Set<DoctorWorkingHour>();
+    public DbSet<PatientMedicalRecord> PatientMedicalRecords => Set<PatientMedicalRecord>();
+    public DbSet<MedicalVisitNote> MedicalVisitNotes => Set<MedicalVisitNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +79,37 @@ public sealed class VaghtNegarDbContext(DbContextOptions<VaghtNegarDbContext> op
             entity.HasIndex(x => x.AccessTokenHash).IsUnique();
             entity.HasIndex(x => new { x.DoctorId, x.StartsAtUtc, x.Status });
             entity.HasIndex(x => new { x.PatientId, x.CreatedAtUtc });
+        });
+
+
+        modelBuilder.Entity<PatientMedicalRecord>(entity =>
+        {
+            entity.ToTable("PatientMedicalRecords");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.MedicalHistory).HasMaxLength(4000);
+            entity.Property(x => x.Allergies).HasMaxLength(2000);
+            entity.Property(x => x.CurrentMedications).HasMaxLength(2000);
+            entity.HasIndex(x => x.PatientId).IsUnique();
+            entity.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MedicalVisitNote>(entity =>
+        {
+            entity.ToTable("MedicalVisitNotes");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ChiefComplaint).HasMaxLength(2000);
+            entity.Property(x => x.Symptoms).HasMaxLength(4000);
+            entity.Property(x => x.Examination).HasMaxLength(4000);
+            entity.Property(x => x.Diagnosis).HasMaxLength(3000);
+            entity.Property(x => x.TreatmentPlan).HasMaxLength(4000);
+            entity.Property(x => x.Prescription).HasMaxLength(4000);
+            entity.Property(x => x.AdditionalNotes).HasMaxLength(4000);
+            entity.HasIndex(x => x.AppointmentId).IsUnique();
+            entity.HasIndex(x => new { x.PatientId, x.CreatedAtUtc });
+            entity.HasOne<PatientMedicalRecord>().WithMany().HasForeignKey(x => x.PatientMedicalRecordId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Doctor>().WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<DoctorWorkingHour>(entity =>
