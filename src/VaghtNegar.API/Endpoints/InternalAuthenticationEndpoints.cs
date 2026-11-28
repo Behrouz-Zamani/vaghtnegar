@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
 using VaghtNegar.Infrastructure.Persistence.Identity;
+using VaghtNegar.Infrastructure.Persistence;
 
 namespace VaghtNegar.API.Endpoints;
 
@@ -70,6 +71,60 @@ public static class InternalAuthenticationEndpoints
             return Results.Created("/api/v1/internal-auth/bootstrap-superadmin",
                 new { userId = user.Id, mobileNumber = mobile, role = ApplicationRoles.SuperAdmin });
         }).AllowAnonymous();
+
+        group.MapPost("/doctor-accounts", async (
+            CreateInternalDoctorAccountRequest request,
+            UserManager<ApplicationUser> users,
+            RoleManager<IdentityRole<Guid>> roles,
+            VaghtNegarDbContext db,
+            CancellationToken ct) =>
+        {
+            var mobile = NormalizeMobile(request.MobileNumber);
+            if (request.DoctorId == Guid.Empty || mobile.Length < 10 ||
+                string.IsNullOrWhiteSpace(request.DisplayName) ||
+                string.IsNullOrWhiteSpace(request.Password))
+                return Results.BadRequest(new { message = "شناسه پزشک، نام، موبایل و رمز عبور معتبر الزامی است." });
+
+            var doctor = await db.Doctors.SingleOrDefaultAsync(x => x.Id == request.DoctorId, ct);
+            if (doctor is null) return Results.NotFound(new { message = "پرونده پزشک پیدا نشد." });
+            if (!string.IsNullOrWhiteSpace(doctor.IdentityUserId))
+                return Results.Conflict(new { message = "این پزشک از قبل به یک حساب کاربری متصل است." });
+            if (await users.Users.AnyAsync(x => x.MobileNumber == mobile, ct))
+                return Results.Conflict(new { message = "این شماره موبایل قبلاً برای یک حساب ثبت شده است." });
+
+            if (!await roles.RoleExistsAsync(ApplicationRoles.Doctor))
+                return Results.Problem("نقش Doctor ایجاد نشده است؛ ابتدا حساب مدیر ارشد را راه‌اندازی کنید.", statusCode: 500);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var user = new ApplicationUser
+            {
+                UserName = mobile,
+                MobileNumber = mobile,
+                PhoneNumber = mobile,
+                DisplayName = request.DisplayName.Trim(),
+                IsActive = true,
+                PhoneNumberConfirmed = false
+            };
+
+            var createResult = await users.CreateAsync(user, request.Password);
+            if (!createResult.Succeeded)
+                return Results.ValidationProblem(createResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            var roleResult = await users.AddToRoleAsync(user, ApplicationRoles.Doctor);
+            if (!roleResult.Succeeded)
+                return Results.Problem("اختصاص نقش پزشک ناموفق بود.", statusCode: 500);
+
+            doctor.LinkIdentity(user.Id.ToString());
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return Results.Created($"/api/v1/doctors/{doctor.Id}/internal-account",
+                new { doctorId = doctor.Id, userId = user.Id, mobileNumber = mobile, role = ApplicationRoles.Doctor });
+        })
+        .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
+        .WithName("CreateInternalDoctorAccount")
+        .WithSummary("ایجاد حساب داخلی پزشک و اتصال اتمیک آن به پرونده پزشک.");
 
         group.MapPost("/login", async (
             InternalLoginRequest request,
@@ -153,3 +208,5 @@ public sealed record InternalLoginResponse(
     IReadOnlyList<string> Roles);
 
 public sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);
+
+public sealed record CreateInternalDoctorAccountRequest(Guid DoctorId, string MobileNumber, string DisplayName, string Password);
