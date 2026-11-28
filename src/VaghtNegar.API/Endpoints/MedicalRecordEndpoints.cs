@@ -70,8 +70,11 @@ public static class MedicalRecordEndpoints
                 .Where(x => x.DoctorId == doctor.Id && x.PatientId == patientId &&
                     (x.Status == AppointmentStatus.Confirmed || x.Status == AppointmentStatus.Completed))
                 .OrderByDescending(x => x.StartsAtUtc)
-                .Select(x => new MedicalRecordAppointmentDto(x.Id, x.StartsAtUtc, x.Status.ToString()))
+                .Select(x => new { x.Id, x.StartsAtUtc, x.Status })
                 .ToListAsync(ct);
+            var appointmentDtos = relatedAppointments
+                .Select(x => new MedicalRecordAppointmentDto(x.Id, x.StartsAtUtc, x.Status.ToString()))
+                .ToList();
 
             var visits = await db.MedicalVisitNotes.AsNoTracking()
                 .Where(x => x.PatientId == patientId && x.DoctorId == doctor.Id)
@@ -84,7 +87,7 @@ public static class MedicalRecordEndpoints
             return Results.Ok(new MedicalRecordDto(
                 patient.Id, patient.FirstName, patient.LastName, patient.MobileNumber, patient.BirthDate,
                 record?.MedicalHistory, record?.Allergies, record?.CurrentMedications,
-                record?.UpdatedAtUtc, visits, relatedAppointments));
+                record?.UpdatedAtUtc, visits, appointmentDtos));
         }).WithName("GetMyPatientMedicalRecord");
 
         group.MapPost("/{patientId:guid}/visits", async (
