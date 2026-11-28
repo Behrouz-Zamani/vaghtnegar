@@ -1,8 +1,6 @@
 @page "/login"
 @layout VaghtNegar.Web.Components.Layout.EmptyLayout
-@using System.ComponentModel.DataAnnotations
-@inject IJSRuntime JS
-@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Components
 
 <PageTitle>ورود به وقت‌نگار</PageTitle>
 
@@ -10,34 +8,53 @@
     <div class="internal-login-card">
         <div class="internal-login-brand">
             <span class="internal-login-mark">و</span>
-            <div><strong>وقت‌نگار</strong><small>ورود امن به حساب کاربری</small></div>
+            <div>
+                <strong>وقت‌نگار</strong>
+                <small>ورود امن به حساب کاربری</small>
+            </div>
         </div>
+
         <h1>خوش آمدید</h1>
         <p class="internal-login-intro">برای ادامه، شماره موبایل و رمز عبور خود را وارد کنید.</p>
 
-        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
-            <DataAnnotationsValidator />
+        @if (Error == "invalid")
+        {
+            <div class="internal-login-error" role="alert">شماره موبایل یا رمز عبور صحیح نیست.</div>
+        }
+        else if (Error == "connection")
+        {
+            <div class="internal-login-error" role="alert">ارتباط سرور وب با API برقرار نشد. مطمئن شوید API روی پورت ۷۱۸۰ در حال اجراست.</div>
+        }
+        else if (Error == "server")
+        {
+            <div class="internal-login-error" role="alert">ورود انجام نشد. وضعیت API و گزارش خطاهای آن را بررسی کنید.</div>
+        }
+
+        <form method="post" action="/account/login">
+            <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+
             <div class="internal-login-field">
                 <label for="mobile">شماره موبایل</label>
-                <InputText id="mobile" @bind-Value="_model.MobileNumber" autocomplete="username" inputmode="tel" placeholder="مثلاً 09123456789" />
-                <ValidationMessage For="() => _model.MobileNumber" />
+                <input id="mobile" name="mobileNumber" type="tel"
+                       autocomplete="username" inputmode="tel"
+                       placeholder="مثلاً 09123456789" required />
             </div>
+
             <div class="internal-login-field">
                 <label for="password">رمز عبور</label>
-                <InputText id="password" type="password" @bind-Value="_model.Password" autocomplete="current-password" placeholder="رمز عبور حساب" />
-                <ValidationMessage For="() => _model.Password" />
+                <input id="password" name="password" type="password"
+                       autocomplete="current-password"
+                       placeholder="رمز عبور حساب" required />
             </div>
+
             <label class="internal-login-remember">
-                <InputCheckbox @bind-Value="_model.RememberMe" /> مرا به خاطر بسپار
+                <input type="checkbox" name="rememberMe" value="true" />
+                مرا به خاطر بسپار
             </label>
-            @if (!string.IsNullOrWhiteSpace(_error))
-            {
-                <div class="internal-login-error" role="alert">@_error</div>
-            }
-            <button class="internal-login-submit" type="submit" disabled="@_busy">
-                @(_busy ? "در حال ورود..." : "ورود به حساب")
-            </button>
-        </EditForm>
+
+            <button class="internal-login-submit" type="submit">ورود به حساب</button>
+        </form>
+
         <a class="internal-login-back" href="/">بازگشت به صفحه اصلی</a>
     </div>
 </section>
@@ -46,52 +63,14 @@
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
-    private readonly LoginModel _model = new();
-    private bool _busy;
-    private string? _error;
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
 
-    private async Task SubmitAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        _error = null;
-        try
-        {
-            var result = await JS.InvokeAsync<BrowserLoginResult>("vaghtNegarAuth.login",
-                _model.MobileNumber, _model.Password, _model.RememberMe, ReturnUrl ?? "/");
-            if (result.Status is >= 200 and < 300)
-            {
-                var response = System.Text.Json.JsonDocument.Parse(result.Body);
-                var destination = response.RootElement.TryGetProperty("redirectUrl", out var url)
-                    ? url.GetString() : "/";
-                Navigation.NavigateTo(string.IsNullOrWhiteSpace(destination) ? "/" : destination, forceLoad: true);
-                return;
-            }
-            _error = result.Status switch
-            {
-                401 => "شماره موبایل یا رمز عبور صحیح نیست.",
-                0 => $"ارتباط با سرویس ورود برقرار نشد: {result.Body}",
-                _ => $"ورود انجام نشد (کد {result.Status}). {result.Body}"
-            };
-        }
-        catch (JSException ex)
-        {
-            _error = $"خطای ارتباط صفحه ورود: {ex.Message}";
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private sealed class LoginModel
-    {
-        [Required(ErrorMessage = "شماره موبایل الزامی است.")]
-        public string MobileNumber { get; set; } = string.Empty;
-        [Required(ErrorMessage = "رمز عبور الزامی است.")]
-        public string Password { get; set; } = string.Empty;
-        public bool RememberMe { get; set; }
-    }
-
-    private sealed record BrowserLoginResult(int Status, string Body);
+    private string SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl) &&
+        ReturnUrl.StartsWith('/') &&
+        !ReturnUrl.StartsWith("//", StringComparison.Ordinal) &&
+        !ReturnUrl.StartsWith("/\\", StringComparison.Ordinal)
+            ? ReturnUrl
+            : "/";
 }
