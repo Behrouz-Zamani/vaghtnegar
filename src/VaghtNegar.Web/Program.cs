@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -30,7 +31,7 @@ builder.Services
     .AddAuthentication(options =>
     {
         options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
     })
     .AddCookie(options =>
     {
@@ -139,17 +140,74 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/account/login", (string? returnUrl) =>
-    Results.Challenge(
-        new AuthenticationProperties { RedirectUri = IsLocalUrl(returnUrl) ? returnUrl! : "/" },
-        [OpenIdConnectDefaults.AuthenticationScheme]))
+    Results.Redirect($"/login?returnUrl={Uri.EscapeDataString(IsLocalUrl(returnUrl) ? returnUrl! : "/")}"))
     .AllowAnonymous();
+
+app.MapPost("/account/login", async (
+    InternalWebLoginRequest request,
+    HttpContext context,
+    IHttpClientFactory clients,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.MobileNumber) || string.IsNullOrWhiteSpace(request.Password))
+        return Results.BadRequest(new { message = "شماره موبایل و رمز عبور الزامی است." });
+
+    using var apiResponse = await clients.CreateClient("VaghtNegarApi")
+        .PostAsJsonAsync("api/v1/internal-auth/login",
+            new { mobileNumber = request.MobileNumber, password = request.Password }, cancellationToken);
+
+    if (!apiResponse.IsSuccessStatusCode)
+    {
+        var status = apiResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized
+            ? StatusCodes.Status401Unauthorized
+            : (int)apiResponse.StatusCode;
+        return Results.Json(new { message = status == 401
+            ? "شماره موبایل یا رمز عبور صحیح نیست."
+            : "ورود انجام نشد. تنظیمات سرور را بررسی کنید." }, statusCode: status);
+    }
+
+    using var payload = await System.Text.Json.JsonDocument.ParseAsync(
+        await apiResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+    var root = payload.RootElement;
+    var accessToken = root.GetProperty("accessToken").GetString();
+    var userId = root.GetProperty("userId").GetGuid();
+    var displayName = root.GetProperty("displayName").GetString() ?? "کاربر";
+    var mobile = root.GetProperty("mobileNumber").GetString() ?? request.MobileNumber;
+    var roles = root.GetProperty("roles").EnumerateArray().Select(x => x.GetString())
+        .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
+
+    if (string.IsNullOrWhiteSpace(accessToken))
+        return Results.Problem("توکن ورود از سرور دریافت نشد.", statusCode: 502);
+
+    var claims = new List<Claim>
+    {
+        new("sub", userId.ToString()),
+        new(ClaimTypes.NameIdentifier, userId.ToString()),
+        new(ClaimTypes.Name, displayName),
+        new("preferred_username", mobile),
+        new("mobile_number", mobile)
+    };
+    claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+
+    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme,
+        ClaimTypes.Name, ClaimTypes.Role);
+    var properties = new AuthenticationProperties
+    {
+        IsPersistent = request.RememberMe,
+        AllowRefresh = true,
+        ExpiresUtc = DateTimeOffset.UtcNow.AddHours(request.RememberMe ? 24 : 8)
+    };
+    properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = accessToken }]);
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+        new ClaimsPrincipal(identity), properties);
+
+    return Results.Ok(new { succeeded = true, redirectUrl = IsLocalUrl(request.ReturnUrl) ? request.ReturnUrl : "/" });
+}).AllowAnonymous();
 
 app.MapGet("/account/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    return Results.SignOut(
-        new AuthenticationProperties { RedirectUri = "/" },
-        [OpenIdConnectDefaults.AuthenticationScheme]);
+    return Results.Redirect("/");
 }).RequireAuthorization();
 
 // Anonymous proxy is deliberately restricted to public doctor discovery and booking-hold endpoints.
@@ -225,3 +283,4 @@ static bool IsLocalUrl(string? value) =>
     value.StartsWith('/') &&
     !value.StartsWith("//", StringComparison.Ordinal) &&
     !value.StartsWith("/\\", StringComparison.Ordinal);
+\npublic sealed record InternalWebLoginRequest(string MobileNumber, string Password, bool RememberMe = false, string? ReturnUrl = null);\n
