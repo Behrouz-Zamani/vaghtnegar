@@ -179,7 +179,7 @@ public static class InternalAuthenticationEndpoints
                 user.Id,
                 user.DisplayName,
                 mobile,
-                roles));
+                roles.ToArray()));
         }).AllowAnonymous();
 
         return endpoints;
