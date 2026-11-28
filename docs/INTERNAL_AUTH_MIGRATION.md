@@ -27,6 +27,49 @@ After reviewing the migration:
 dotnet ef database update --project .\src\VaghtNegar.Infrastructure\VaghtNegar.Infrastructure.csproj --startup-project .\src\VaghtNegar.API\VaghtNegar.API.csproj --context VaghtNegarDbContext
 ```
 
+## Internal login implementation
+
+This stage also adds:
+- `POST /api/v1/internal-auth/login`: verifies mobile/password using ASP.NET Core Identity lockout checks and issues an eight-hour signed JWT.
+- `POST /api/v1/internal-auth/bootstrap-superadmin`: one-time first-admin provisioning, protected by `Authentication:BootstrapSecret`; it creates the five application roles and the first SuperAdmin only when no SuperAdmin exists.
+- The API accepts both legacy Keycloak bearer tokens and the new internal JWTs side by side.
+- The Web app now uses an internal login screen at `/login`; the server exchanges credentials with the API, then creates an HttpOnly, Secure, SameSite=Lax cookie. The BFF forwards the internal access token to the API.
+- The Keycloak OIDC handler and legacy token validation remain in place for rollback, but are no longer the default login flow.
+
+### First local setup
+
+After generating and reviewing the EF migration, set a one-time bootstrap secret and a strong JWT signing key in the API process environment. Do not commit either value:
+
+```powershell
+$env:Authentication__BootstrapSecret = "use-a-long-random-one-time-secret"
+$env:Authentication__Jwt__SigningKey = "use-a-random-secret-at-least-32-bytes-long"
+```
+
+In Development, the API has a development-only fallback signing key if none is configured. Never use that fallback in production.
+
+After applying the migration, create the first SuperAdmin once:
+
+```powershell
+$body = @{
+  bootstrapSecret = $env:Authentication__BootstrapSecret
+  mobileNumber = "09xxxxxxxxx"
+  displayName = "مدیر سامانه"
+  password = "A-strong-password-123"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+  -Uri "https://localhost:7180/api/v1/internal-auth/bootstrap-superadmin" `
+  -ContentType "application/json" -Body $body
+```
+
+The bootstrap endpoint returns a conflict after the first SuperAdmin exists. Keep the bootstrap secret private and remove it from the process environment after use. Then open `https://localhost:7290/login` and sign in with the created mobile/password.
+
+### Current scope limitations
+
+- Public self-registration is intentionally not enabled yet: the project has no SMS/OTP provider configured, and the existing patient-linking rule requires verified mobile ownership. Do not mark a mobile as verified or link a Patient record until an actual OTP flow is in place.
+- The first bootstrap account receives only the SuperAdmin role. Doctor and patient account provisioning and safe linking to existing records are the next stage.
+- The internal JWT currently lasts eight hours; refresh-token rotation and revocation are not implemented yet. The Web session is bounded to the same lifetime.
+
 ## Next stages
 1. Add internal registration/login/logout endpoints and short-lived signed access tokens.
 2. Change the Web login flow to a secure HttpOnly cookie and have the BFF forward the internal access token.
