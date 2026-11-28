@@ -92,8 +92,8 @@ else
                 <div class="admin-form-grid">
                     <label>شماره موبایل<input class="admin-input" dir="ltr" inputmode="tel" @bind="accountMobileNumber" maxlength="20" /></label>
                     <label>نام نمایشی<input class="admin-input" @bind="accountDisplayName" maxlength="150" /></label>
-                    <label>کد ملی (رمز اولیه)<input class="admin-input" type="text" inputmode="numeric" dir="ltr" maxlength="10" @bind="accountNationalId" autocomplete="off" /></label>
-                    <small>کد ملی فقط رمز اولیه است و پزشک در اولین ورود باید آن را تغییر دهد.</small>
+                    <label>کد ملی (رمز اولیه)<input class="admin-input" type="password" inputmode="numeric" dir="ltr" maxlength="10" @bind="accountNationalId" autocomplete="off" /></label>
+                    <small>کد ملی فقط رمز اولیه است و به‌صورت متن ساده ذخیره نمی‌شود؛ پزشک در اولین ورود باید آن را تغییر دهد.</small>
                 </div>
                 <div class="admin-form-actions">
                     <button class="btn btn-primary" disabled="@saving" @onclick="CreateDoctorAccountAsync">@(saving ? "در حال ایجاد حساب..." : "ایجاد و اتصال حساب")</button>
