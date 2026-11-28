@@ -127,6 +127,12 @@
                                         </AuthorizeView>
                                         <button class="btn btn-outline btn-small" @onclick="() => OpenLinkEditor(patient)">اتصال حساب Keycloak</button>
                                     }
+                                    @if (patient.HasLinkedIdentity)
+                                    {
+                                        <AuthorizeView Roles="SuperAdmin">
+                                            <button class="btn btn-outline btn-small" disabled="@saving" @onclick="() => OpenPasswordReset(patient)">بازنشانی رمز</button>
+                                        </AuthorizeView>
+                                    }
                                 </div>
                             </td>
                         </tr>
@@ -192,6 +198,26 @@
                                 </td>
                             </tr>
                         }
+                        @if (resettingPasswordPatientId == patient.Id)
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="admin-editor">
+                                        <h3>بازنشانی رمز عبور @patient.FirstName @patient.LastName</h3>
+                                        <p>رمز جدید پس از ثبت نمایش داده نمی‌شود؛ آن را پیش از ثبت یادداشت کنید و فقط به خود کاربر تحویل دهید. نشست‌های قبلی کاربر باطل می‌شوند.</p>
+                                        <label>رمز عبور موقت جدید
+                                            <input class="admin-input" type="password" @bind="resetPassword" minlength="8" autocomplete="new-password" dir="ltr" />
+                                        </label>
+                                        <div class="admin-form-actions">
+                                            <button class="btn btn-primary" disabled="@saving" @onclick="() => ResetPatientPasswordAsync(patient)">
+                                                @(saving ? "در حال بازنشانی..." : "ثبت رمز جدید")
+                                            </button>
+                                            <button class="btn btn-outline" disabled="@saving" @onclick="ClosePasswordReset">انصراف</button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
@@ -211,6 +237,8 @@
     private Guid? editingPatientId;
     private Guid? linkingPatientId;
     private Guid? creatingAccountPatientId;
+    private Guid? resettingPasswordPatientId;
+    private string resetPassword = "";
     private string accountMobileNumber = "";
     private string accountDisplayName = "";
     private string accountPassword = "";
@@ -393,6 +421,43 @@
         CloseAccountEditor();
         await LoadPatientsAsync();
         ShowFeedback("حساب داخلی بیمار با نقش Patient ساخته و به پرونده متصل شد.", false);
+    }
+
+    private void OpenPasswordReset(PatientListItem patient)
+    {
+        resettingPasswordPatientId = patient.Id;
+        resetPassword = "";
+        creatingAccountPatientId = null;
+        linkingPatientId = null;
+        editorOpen = false;
+        feedback = null;
+    }
+
+    private void ClosePasswordReset()
+    {
+        resettingPasswordPatientId = null;
+        resetPassword = "";
+    }
+
+    private async Task ResetPatientPasswordAsync(PatientListItem patient)
+    {
+        if (string.IsNullOrWhiteSpace(resetPassword) || resetPassword.Length < 8)
+        {
+            ShowFeedback("رمز عبور جدید باید حداقل ۸ کاراکتر باشد.", true);
+            return;
+        }
+
+        saving = true;
+        var result = await ApiClient.ResetPatientPasswordAsync(patient.Id, resetPassword);
+        saving = false;
+        if (!result.Succeeded)
+        {
+            ShowFeedback(result.Message, true);
+            return;
+        }
+
+        ClosePasswordReset();
+        ShowFeedback("رمز حساب داخلی بیمار بازنشانی شد. رمز موقت را امن به بیمار تحویل دهید.", false);
     }
 
     private void CloseLinkEditor()
