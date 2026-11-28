@@ -185,6 +185,8 @@ app.MapPost("/account/login", async (
         var userId = root.GetProperty("userId").GetGuid();
         var displayName = root.GetProperty("displayName").GetString() ?? "کاربر";
         var mobile = root.GetProperty("mobileNumber").GetString() ?? mobileNumber;
+        var mustChangePassword = root.TryGetProperty("mustChangePassword", out var mustChangeElement) &&
+            mustChangeElement.ValueKind == JsonValueKind.True;
         var roles = root.GetProperty("roles").EnumerateArray().Select(x => x.GetString())
             .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
 
@@ -197,7 +199,8 @@ app.MapPost("/account/login", async (
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Name, displayName),
             new("preferred_username", mobile),
-            new("mobile_number", mobile)
+            new("mobile_number", mobile),
+            new("must_change_password", mustChangePassword ? "true" : "false")
         };
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
@@ -214,7 +217,9 @@ app.MapPost("/account/login", async (
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity), properties);
 
-        return Results.Redirect(IsLocalUrl(returnUrl) ? returnUrl : "/");
+        return Results.Redirect(mustChangePassword
+            ? "/account/security?required=true"
+            : IsLocalUrl(returnUrl) ? returnUrl : "/");
     }
     catch (HttpRequestException)
     {
