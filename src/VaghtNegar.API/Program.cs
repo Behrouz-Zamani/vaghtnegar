@@ -7,6 +7,7 @@ using VaghtNegar.API.Endpoints;
 using VaghtNegar.Application;
 using VaghtNegar.Infrastructure;
 using VaghtNegar.Infrastructure.Persistence;
+using VaghtNegar.Infrastructure.Persistence.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -106,6 +107,28 @@ builder.Services.AddAuthentication("BearerOrInternal")
             NameClaimType = JwtRegisteredClaimNames.UniqueName,
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                var securityStamp = context.Principal?.FindFirst("security_stamp")?.Value;
+                if (!Guid.TryParse(subject, out var userId) || string.IsNullOrWhiteSpace(securityStamp))
+                {
+                    context.Fail("The internal token is missing required account claims.");
+                    return;
+                }
+
+                await using var scope = context.HttpContext.RequestServices.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<VaghtNegarDbContext>();
+                var accountIsValid = await db.Users.AsNoTracking().AnyAsync(
+                    user => user.Id == userId && user.IsActive && user.SecurityStamp == securityStamp,
+                    context.HttpContext.RequestAborted);
+
+                if (!accountIsValid)
+                    context.Fail("The internal account is inactive or its security session has been revoked.");
+            }
         };
     });
 
