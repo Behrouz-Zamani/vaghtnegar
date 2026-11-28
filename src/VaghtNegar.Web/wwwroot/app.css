@@ -106,3 +106,19 @@
 .admin-verification-toggle input[type=checkbox]{appearance:auto!important;-webkit-appearance:checkbox!important;display:block!important;visibility:visible!important;opacity:1!important;position:static!important;flex:0 0 19px;width:19px;height:19px;margin:3px 0 0;accent-color:#0f766e;cursor:pointer}
 .admin-verification-box small{display:block;max-width:100%;margin:7px 29px 0 0;color:#788b85;font-size:10px;line-height:1.9;white-space:normal!important;overflow-wrap:anywhere}
 @media(max-width:720px){.admin-verification-box{padding:10px 11px}.admin-verification-toggle{font-size:11px!important}.admin-verification-box small{margin-right:29px}}
+
+
+/* Final responsive layout for patient identity verification */
+.admin-editor{min-width:0;max-width:100%}
+.admin-verification-box{width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin-verification-toggle{display:grid!important;grid-template-columns:20px minmax(0,1fr);align-items:start!important;gap:10px!important;width:100%;min-width:0;max-width:100%;white-space:normal!important}
+.admin-verification-toggle input[type=checkbox]{grid-column:1;grid-row:1;width:19px;height:19px;margin:3px 0 0}
+.admin-verification-toggle span{grid-column:2;grid-row:1;display:block;min-width:0;width:100%;max-width:100%;white-space:normal!important;overflow-wrap:break-word;word-break:normal}
+.admin-verification-box small{display:block;width:auto;max-width:calc(100% - 30px);margin:7px 30px 0 0;white-space:normal!important;overflow-wrap:break-word}
+@media(max-width:720px){
+  .admin-editor{padding:13px;overflow:hidden}
+  .admin-verification-box{padding:11px}
+  .admin-verification-toggle{font-size:11px!important;line-height:1.85}
+  .admin-verification-box small{max-width:calc(100% - 29px);margin-right:29px}
+  .table-wrap td[colspan="6"]{min-width:0}
+}
