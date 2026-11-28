@@ -165,3 +165,26 @@
 .medical-form-actions{display:flex;justify-content:flex-start;margin-top:15px}
 @media(max-width:850px){.medical-record-layout{grid-template-columns:1fr}.medical-patient-list{position:static}.medical-patient-list .panel-heading{margin-bottom:8px}}
 @media(max-width:600px){.medical-background-grid,.medical-form-grid{grid-template-columns:1fr}.medical-field.full{grid-column:auto}.medical-record-header{align-items:flex-start;flex-wrap:wrap}.medical-record-header>.admin-status{margin-right:62px}.medical-background-grid{gap:8px}.medical-patient-option{padding:9px}}
+
+
+/* Internal account sign-in */
+.internal-login-page{min-height:calc(100vh - 5rem);display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(circle at 15% 10%,rgba(13,148,136,.12),transparent 32%),linear-gradient(145deg,#f8fafc,#eef5f3)}
+.internal-login-card{width:min(100%,440px);padding:2.4rem;border:1px solid #e2e8f0;border-radius:26px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.09)}
+.internal-login-brand{display:flex;align-items:center;gap:.85rem;margin-bottom:2rem}
+.internal-login-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#0f766e;color:#fff;font-size:1.6rem;font-weight:800}
+.internal-login-brand strong,.internal-login-brand small{display:block}
+.internal-login-brand strong{font-size:1.15rem;color:#0f172a}
+.internal-login-brand small{margin-top:.2rem;color:#64748b;font-size:.78rem}
+.internal-login-card h1{margin:0 0 .45rem;color:#0f172a;font-size:1.65rem}
+.internal-login-intro{margin:0 0 1.7rem;color:#64748b;font-size:.92rem;line-height:1.9}
+.internal-login-field{display:grid;gap:.5rem;margin-bottom:1.15rem}
+.internal-login-field label{font-size:.86rem;font-weight:700;color:#334155}
+.internal-login-field input{width:100%;min-height:48px;padding:.7rem .9rem;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f172a;font:inherit;outline:none}
+.internal-login-field input:focus{border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+.internal-login-field .validation-message{color:#b91c1c;font-size:.78rem}
+.internal-login-remember{display:flex;align-items:center;gap:.55rem;margin:.35rem 0 1.2rem;color:#475569;font-size:.85rem}
+.internal-login-submit{width:100%;min-height:50px;border:0;border-radius:13px;background:#0f766e;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.internal-login-submit:disabled{opacity:.65;cursor:wait}
+.internal-login-error{margin:0 0 1rem;padding:.75rem .9rem;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:.85rem}
+.internal-login-back{display:block;margin-top:1.4rem;text-align:center;color:#64748b;text-decoration:none;font-size:.85rem}
+@media(max-width:480px){.internal-login-card{padding:1.5rem;border-radius:20px}}
