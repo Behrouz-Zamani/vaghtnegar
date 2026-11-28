@@ -122,7 +122,9 @@
                                     </button>
                                     @if (!patient.HasLinkedIdentity)
                                     {
-                                        <button class="btn btn-primary btn-small" @onclick="() => OpenAccountEditor(patient)">ایجاد حساب داخلی</button>
+                                        <AuthorizeView Roles="SuperAdmin">
+                                            <button class="btn btn-primary btn-small" @onclick="() => OpenAccountEditor(patient)">ایجاد حساب داخلی</button>
+                                        </AuthorizeView>
                                         <button class="btn btn-outline btn-small" @onclick="() => OpenLinkEditor(patient)">اتصال حساب Keycloak</button>
                                     }
                                 </div>
@@ -164,7 +166,7 @@
                                         <p>نام کاربری با شماره موبایل ساخته می‌شود و نقش Patient به حساب اختصاص می‌یابد.</p>
                                         <div class="admin-form-grid">
                                             <label>شماره موبایل
-                                                <input class="admin-input" @bind="accountMobileNumber" maxlength="30" inputmode="tel" dir="ltr" />
+                                                <input class="admin-input" @bind="accountMobileNumber" maxlength="30" inputmode="tel" dir="ltr" readonly />
                                             </label>
                                             <label>نام نمایشی
                                                 <input class="admin-input" @bind="accountDisplayName" maxlength="150" />
@@ -328,6 +330,7 @@
     private void OpenLinkEditor(PatientListItem patient)
     {
         linkingPatientId = patient.Id;
+        creatingAccountPatientId = null;
         identityUserId = "";
         mobileNumberVerified = false;
         editorOpen = false;
