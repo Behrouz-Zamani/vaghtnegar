@@ -150,6 +150,12 @@ else
                                 {
                                     <button class="btn btn-outline btn-small" disabled="@saving" @onclick="() => OpenDoctorAccountEditor(doctor)">ایجاد حساب داخلی</button>
                                 }
+                                @if (doctor.HasLinkedIdentity)
+                                {
+                                    <AuthorizeView Roles="SuperAdmin">
+                                        <button class="btn btn-outline btn-small" disabled="@saving" @onclick="() => OpenDoctorPasswordReset(doctor)">بازنشانی رمز</button>
+                                    </AuthorizeView>
+                                }
                             </td>
                             <td>@(clinics.FirstOrDefault(x => x.Id == doctor.ClinicId)?.Name ?? "—")</td>
                             <td><span class="admin-status @(doctor.IsActive ? "active" : "inactive")">@(doctor.IsActive ? "فعال" : "غیرفعال")</span></td>
@@ -158,6 +164,26 @@ else
                                 <button class="btn btn-small @(doctor.IsActive ? "btn-danger-soft" : "btn-outline")" disabled="@saving" @onclick="() => ToggleDoctorAsync(doctor)">@(doctor.IsActive ? "غیرفعال‌سازی" : "فعال‌سازی")</button>
                             </td>
                         </tr>
+                        @if (resettingPasswordDoctorId == doctor.Id)
+                        {
+                            <tr>
+                                <td colspan="7">
+                                    <div class="admin-editor">
+                                        <h3>بازنشانی رمز عبور دکتر @doctor.FirstName @doctor.LastName</h3>
+                                        <p>رمز جدید پس از ثبت نمایش داده نمی‌شود؛ آن را پیش از ثبت یادداشت کنید و فقط به خود کاربر تحویل دهید. نشست‌های قبلی کاربر باطل می‌شوند.</p>
+                                        <label>رمز عبور موقت جدید
+                                            <input class="admin-input" type="password" @bind="resetPassword" minlength="8" autocomplete="new-password" dir="ltr" />
+                                        </label>
+                                        <div class="admin-form-actions">
+                                            <button class="btn btn-primary" disabled="@saving" @onclick="() => ResetDoctorPasswordAsync(doctor)">
+                                                @(saving ? "در حال بازنشانی..." : "ثبت رمز جدید")
+                                            </button>
+                                            <button class="btn btn-outline" disabled="@saving" @onclick="CloseDoctorPasswordReset">انصراف</button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table></div>
@@ -187,6 +213,8 @@ else
     private string doctorClinicId = "";
     private Dictionary<Guid, string> identityUserIds = [];
     private Guid? accountDoctorId;
+    private Guid? resettingPasswordDoctorId;
+    private string resetPassword = "";
     private string accountMobileNumber = "";
     private string accountDisplayName = "";
     private string accountPassword = "";
@@ -236,6 +264,41 @@ else
         {
             loading = false;
         }
+    }
+
+    private void OpenDoctorPasswordReset(AdminDoctorItem doctor)
+    {
+        resettingPasswordDoctorId = doctor.Id;
+        resetPassword = "";
+        accountDoctorId = null;
+        feedback = null;
+    }
+
+    private void CloseDoctorPasswordReset()
+    {
+        resettingPasswordDoctorId = null;
+        resetPassword = "";
+    }
+
+    private async Task ResetDoctorPasswordAsync(AdminDoctorItem doctor)
+    {
+        if (string.IsNullOrWhiteSpace(resetPassword) || resetPassword.Length < 8)
+        {
+            ShowFeedback("رمز عبور جدید باید حداقل ۸ کاراکتر باشد.", true);
+            return;
+        }
+
+        saving = true;
+        var result = await ApiClient.ResetDoctorPasswordAsync(doctor.Id, resetPassword);
+        saving = false;
+        if (!result.Succeeded)
+        {
+            ShowFeedback(result.Message, true);
+            return;
+        }
+
+        CloseDoctorPasswordReset();
+        ShowFeedback("رمز حساب داخلی پزشک بازنشانی شد. رمز موقت را امن به پزشک تحویل دهید.", false);
     }
 
     private void NewClinic()
