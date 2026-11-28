@@ -18,8 +18,16 @@
             <a href="#how-it-works" @onclick="CloseMenu">راهنمای نوبت‌گیری</a>
         </nav>
         <div class="landing-header-actions">
-            <a class="landing-login" href="/account/login" data-enhance-nav="false">ورود</a>
-            <a class="landing-header-cta" href="/account/login?returnUrl=%2Fpatient" data-enhance-nav="false">دریافت نوبت <span>↗</span></a>
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <a class="landing-login" href="/patient">@DisplayName(auth.User)</a>
+                    <a class="landing-header-cta" href="/patient">پنل کاربری <span>↗</span></a>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="landing-login" href="/account/login" data-enhance-nav="false">ورود</a>
+                    <a class="landing-header-cta" href="/account/login?returnUrl=%2Fpatient" data-enhance-nav="false">دریافت نوبت <span>↗</span></a>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
     </header>
 
@@ -107,6 +115,29 @@
 
 @code {
     private bool menuOpen;
+
+    private static string DisplayName(System.Security.Claims.ClaimsPrincipal user)
+    {
+        var name = user.FindFirst("name")?.Value;
+        if (!string.IsNullOrWhiteSpace(name)) return name.Trim();
+
+        var given = user.FindFirst("given_name")?.Value;
+        var family = user.FindFirst("family_name")?.Value;
+        var fullName = string.Join(" ", new[] { given, family }
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!.Trim()));
+        if (!string.IsNullOrWhiteSpace(fullName)) return fullName;
+
+        var preferred = user.FindFirst("preferred_username")?.Value;
+        if (!string.IsNullOrWhiteSpace(preferred)) return preferred.Trim();
+
+        var identityName = user.Identity?.Name;
+        if (!string.IsNullOrWhiteSpace(identityName)) return identityName.Trim();
+
+        var email = user.FindFirst("email")?.Value;
+        return !string.IsNullOrWhiteSpace(email) ? email.Trim() : "حساب کاربری";
+    }
+
     private void ToggleMenu() => menuOpen = !menuOpen;
     private void CloseMenu() => menuOpen = false;
 }
