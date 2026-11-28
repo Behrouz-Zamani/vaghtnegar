@@ -49,7 +49,7 @@ public static class InternalAuthenticationEndpoints
 
             var issuer = configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
             var audience = configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
-            var key = configuration["Authentication:Jwt:SigningKey"];
+            var key = configuration["Authentication:Jwt:SigningKey"] ??\n                (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"\n                    ? "VaghtNegar-Development-Only-Signing-Key-Change-Before-Production-2026"\n                    : null);
             if (string.IsNullOrWhiteSpace(key) || Encoding.UTF8.GetByteCount(key) < 32)
                 return Results.Problem("کلید امضای JWT باید حداقل ۳۲ بایت باشد.", statusCode: 500);
 
