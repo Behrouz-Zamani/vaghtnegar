@@ -132,5 +132,78 @@ partial class VaghtNegarDbContextModelSnapshot : ModelSnapshot
             entity.HasIndex("MobileNumber").IsUnique();
             entity.ToTable("Patients");
         });
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.PatientMedicalRecord>(entity =>
+        {
+            entity.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("PatientId").HasColumnType("uniqueidentifier");
+            entity.Property<string>("MedicalHistory").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<string>("Allergies").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+            entity.Property<string>("CurrentMedications").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+            entity.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("datetimeoffset");
+            entity.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("datetimeoffset");
+            entity.HasKey("Id");
+            entity.HasIndex("PatientId").IsUnique();
+            entity.ToTable("PatientMedicalRecords");
+        });
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.PatientMedicalRecord>()
+            .HasOne<VaghtNegar.Domain.Entities.Patient>()
+            .WithMany()
+            .HasForeignKey("PatientId")
+            .OnDelete(DeleteBehavior.Cascade)
+            .IsRequired();
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.MedicalVisitNote>(entity =>
+        {
+            entity.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("PatientMedicalRecordId").HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("PatientId").HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("DoctorId").HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("AppointmentId").HasColumnType("uniqueidentifier");
+            entity.Property<string>("ChiefComplaint").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+            entity.Property<string>("Symptoms").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<string>("Examination").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<string>("Diagnosis").HasMaxLength(3000).HasColumnType("nvarchar(3000)");
+            entity.Property<string>("TreatmentPlan").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<string>("Prescription").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<string>("AdditionalNotes").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+            entity.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("datetimeoffset");
+            entity.HasKey("Id");
+            entity.HasIndex("AppointmentId").IsUnique();
+            entity.HasIndex("DoctorId");
+            entity.HasIndex("PatientId", "CreatedAtUtc");
+            entity.HasIndex("PatientMedicalRecordId");
+            entity.ToTable("MedicalVisitNotes");
+        });
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.MedicalVisitNote>()
+            .HasOne<VaghtNegar.Domain.Entities.PatientMedicalRecord>()
+            .WithMany()
+            .HasForeignKey("PatientMedicalRecordId")
+            .OnDelete(DeleteBehavior.Cascade)
+            .IsRequired();
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.MedicalVisitNote>()
+            .HasOne<VaghtNegar.Domain.Entities.Patient>()
+            .WithMany()
+            .HasForeignKey("PatientId")
+            .OnDelete(DeleteBehavior.NoAction)
+            .IsRequired();
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.MedicalVisitNote>()
+            .HasOne<VaghtNegar.Domain.Entities.Doctor>()
+            .WithMany()
+            .HasForeignKey("DoctorId")
+            .OnDelete(DeleteBehavior.NoAction)
+            .IsRequired();
+
+        modelBuilder.Entity<VaghtNegar.Domain.Entities.MedicalVisitNote>()
+            .HasOne<VaghtNegar.Domain.Entities.Appointment>()
+            .WithMany()
+            .HasForeignKey("AppointmentId")
+            .OnDelete(DeleteBehavior.NoAction)
+            .IsRequired();
+
     }
 }
