@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
 using VaghtNegar.Infrastructure.Persistence.Identity;
 
@@ -14,6 +15,60 @@ public static class InternalAuthenticationEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/internal-auth")
             .WithTags("Internal Authentication");
+
+        group.MapPost("/bootstrap-superadmin", async (
+            BootstrapSuperAdminRequest request,
+            IConfiguration configuration,
+            UserManager<ApplicationUser> users,
+            RoleManager<IdentityRole<Guid>> roles,
+            CancellationToken ct) =>
+        {
+            var configuredSecret = configuration["Authentication:BootstrapSecret"];
+            if (string.IsNullOrWhiteSpace(configuredSecret) ||
+                string.IsNullOrWhiteSpace(request.BootstrapSecret) ||
+                !CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(configuredSecret),
+                    Encoding.UTF8.GetBytes(request.BootstrapSecret)))
+                return Results.Unauthorized();
+
+            if (await users.GetUsersInRoleAsync(ApplicationRoles.SuperAdmin) is { Count: > 0 })
+                return Results.Conflict(new { message = "حساب مدیر ارشد قبلاً ایجاد شده است." });
+
+            var mobile = NormalizeMobile(request.MobileNumber);
+            if (mobile.Length < 10 || string.IsNullOrWhiteSpace(request.DisplayName))
+                return Results.BadRequest(new { message = "نام و شماره موبایل معتبر الزامی است." });
+
+            if (!await roles.RoleExistsAsync(ApplicationRoles.SuperAdmin))
+            {
+                var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(ApplicationRoles.SuperAdmin));
+                if (!roleResult.Succeeded)
+                    return Results.Problem("ایجاد نقش مدیر ارشد ناموفق بود.", statusCode: 500);
+            }
+
+            var user = new ApplicationUser
+            {
+                UserName = mobile,
+                MobileNumber = mobile,
+                DisplayName = request.DisplayName.Trim(),
+                IsActive = true,
+                PhoneNumber = mobile,
+                PhoneNumberConfirmed = false
+            };
+            var createResult = await users.CreateAsync(user, request.Password);
+            if (!createResult.Succeeded)
+                return Results.ValidationProblem(createResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            var addRole = await users.AddToRoleAsync(user, ApplicationRoles.SuperAdmin);
+            if (!addRole.Succeeded)
+            {
+                await users.DeleteAsync(user);
+                return Results.Problem("اختصاص نقش مدیر ارشد ناموفق بود.", statusCode: 500);
+            }
+
+            return Results.Created("/api/v1/internal-auth/bootstrap-superadmin",
+                new { userId = user.Id, mobileNumber = mobile, role = ApplicationRoles.SuperAdmin });
+        }).AllowAnonymous();
 
         group.MapPost("/login", async (
             InternalLoginRequest request,
@@ -92,3 +147,4 @@ public sealed record InternalLoginResponse(
     string DisplayName,
     string MobileNumber,
     IReadOnlyList<string> Roles);
+\npublic sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);\n
