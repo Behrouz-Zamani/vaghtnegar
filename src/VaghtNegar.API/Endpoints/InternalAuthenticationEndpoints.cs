@@ -226,7 +226,8 @@ public static class InternalAuthenticationEndpoints
                 new(JwtRegisteredClaimNames.UniqueName, user.UserName ?? mobile),
                 new("preferred_username", mobile),
                 new("mobile_number", mobile),
-                new("display_name", user.DisplayName)
+                new("display_name", user.DisplayName),
+                new("security_stamp", user.SecurityStamp ?? string.Empty)
             };
             claims.AddRange(roles.Select(role => new Claim("role", role)));
 
@@ -253,6 +254,41 @@ public static class InternalAuthenticationEndpoints
                 mobile,
                 roles.ToArray()));
         }).AllowAnonymous();
+
+        group.MapPost("/change-password", async (
+            ChangeInternalPasswordRequest request,
+            ClaimsPrincipal principal,
+            UserManager<ApplicationUser> users,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.CurrentPassword) ||
+                string.IsNullOrWhiteSpace(request.NewPassword))
+                return Results.BadRequest(new { message = "رمز عبور فعلی و رمز عبور جدید الزامی است." });
+
+            var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+            if (!Guid.TryParse(subject, out var userId))
+                return Results.Unauthorized();
+
+            var user = await users.FindByIdAsync(userId.ToString());
+            if (user is null || !user.IsActive)
+                return Results.Unauthorized();
+
+            var changeResult = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+            if (!changeResult.Succeeded)
+                return Results.ValidationProblem(changeResult.Errors
+                    .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
+
+            // Rotate the security stamp so every previously issued internal JWT is rejected.
+            await users.UpdateSecurityStampAsync(user);
+
+            return Results.Ok(new
+            {
+                message = "رمز عبور تغییر کرد. برای ادامه، دوباره وارد شوید."
+            });
+        })
+        .RequireAuthorization()
+        .WithName("ChangeInternalPassword")
+        .WithSummary("تغییر رمز عبور حساب داخلی و بی‌اعتبارسازی نشست‌های قبلی.");
 
         return endpoints;
     }
@@ -288,3 +324,5 @@ public sealed record CreateInternalPatientAccountRequest(
     string DisplayName,
     string Password,
     bool MobileNumberVerifiedByStaff);
+
+public sealed record ChangeInternalPasswordRequest(string CurrentPassword, string NewPassword);
