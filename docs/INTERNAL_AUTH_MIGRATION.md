@@ -108,3 +108,21 @@ Send this body to `POST /api/v1/internal-auth/doctor-accounts` with the SuperAdm
 - Mobile verification is represented in the model but no SMS/OTP provider is configured by this change.
 - SuperAdmin provisioning must be performed through a protected bootstrap process, not public registration.
 - Existing Keycloak subject IDs are preserved for rollback and reconciliation.
+
+
+## رمز اولیه بیمار و پزشک و اجبار تغییر رمز
+
+- هنگام ایجاد حساب داخلی بیمار یا پزشک، کد ملی ۱۰ رقمی دریافت و checksum کد ملی ایران اعتبارسنجی می‌شود.
+- کد ملی فقط برای ساخت رمز اولیه استفاده می‌شود؛ خود کد ملی به‌صورت متن ساده ذخیره نمی‌شود و Identity فقط password hash نمک‌دار را نگه می‌دارد.
+- چون کد ملی فقط عدد است، برای همین رمز اولیه به‌صورت مستقیم با Identity PasswordHasher هش می‌شود و اعتبارسنجی رمز قوی برای رمزهای دائمی تضعیف نمی‌شود.
+- حساب تازه با `MustChangePassword=true` ایجاد می‌شود. تا تغییر رمز، JWT بدون نقش‌های Patient/Doctor صادر می‌شود و وب‌اپ فقط صفحه امنیت حساب و درخواست تغییر رمز را در دسترس می‌گذارد.
+- پس از تغییر رمز، پرچم پاک و SecurityStamp چرخانده می‌شود؛ کاربر باید خارج و با رمز جدید دوباره وارد شود.
+- بازنشانی رمز توسط SuperAdmin نیز پرچم اجبار تغییر رمز را دوباره فعال و نشست‌های قبلی را باطل می‌کند.
+- کد ملی در فرم ساخت حساب وارد می‌شود؛ تا وقتی فیلد مستقلی در پرونده بیمار/پزشک تعریف نشده، در پرونده ذخیره نمی‌شود.
+
+برای اعمال تغییر مدل `ApplicationUser`، migration زیر را بسازید و اعمال کنید:
+
+```powershell
+dotnet ef migrations add AddMustChangePassword --project .\src\VaghtNegar.Infrastructure\VaghtNegar.Infrastructure.csproj --startup-project .\src\VaghtNegar.API\VaghtNegar.API.csproj --context VaghtNegarDbContext
+dotnet ef database update --project .\src\VaghtNegar.Infrastructure\VaghtNegar.Infrastructure.csproj --startup-project .\src\VaghtNegar.API\VaghtNegar.API.csproj --context VaghtNegarDbContext
+```
