@@ -80,10 +80,10 @@ public static class InternalAuthenticationEndpoints
             CancellationToken ct) =>
         {
             var mobile = NormalizeMobile(request.MobileNumber);
+            var nationalId = NormalizeDigits(request.NationalId);
             if (request.DoctorId == Guid.Empty || mobile.Length < 10 ||
-                string.IsNullOrWhiteSpace(request.DisplayName) ||
-                string.IsNullOrWhiteSpace(request.Password))
-                return Results.BadRequest(new { message = "شناسه پزشک، نام، موبایل و رمز عبور معتبر الزامی است." });
+                string.IsNullOrWhiteSpace(request.DisplayName) || !IsValidIranianNationalId(nationalId))
+                return Results.BadRequest(new { message = "شناسه پزشک، نام، موبایل و کد ملی معتبر الزامی است." });
 
             var doctor = await db.Doctors.SingleOrDefaultAsync(x => x.Id == request.DoctorId, ct);
             if (doctor is null) return Results.NotFound(new { message = "پرونده پزشک پیدا نشد." });
@@ -103,10 +103,11 @@ public static class InternalAuthenticationEndpoints
                 PhoneNumber = mobile,
                 DisplayName = request.DisplayName.Trim(),
                 IsActive = true,
-                PhoneNumberConfirmed = false
+                PhoneNumberConfirmed = false,
+                MustChangePassword = true
             };
 
-            var createResult = await users.CreateAsync(user, request.Password);
+            var createResult = await users.CreateAsync(user, nationalId);
             if (!createResult.Succeeded)
                 return Results.ValidationProblem(createResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
@@ -134,10 +135,10 @@ public static class InternalAuthenticationEndpoints
             CancellationToken ct) =>
         {
             var mobile = NormalizeMobile(request.MobileNumber ?? string.Empty);
+            var nationalId = NormalizeDigits(request.NationalId);
             if (request.PatientId == Guid.Empty || mobile.Length < 10 || mobile.Length > 20 ||
-                string.IsNullOrWhiteSpace(request.DisplayName) ||
-                string.IsNullOrWhiteSpace(request.Password))
-                return Results.BadRequest(new { message = "شناسه بیمار، نام، موبایل و رمز عبور معتبر الزامی است." });
+                string.IsNullOrWhiteSpace(request.DisplayName) || !IsValidIranianNationalId(nationalId))
+                return Results.BadRequest(new { message = "شناسه بیمار، نام، موبایل و کد ملی معتبر الزامی است." });
 
             if (!request.MobileNumberVerifiedByStaff)
                 return Results.BadRequest(new { message = "پیش از ایجاد حساب، تطبیق شماره موبایل بیمار باید توسط کارمند مجاز تأیید شود." });
@@ -168,10 +169,11 @@ public static class InternalAuthenticationEndpoints
                 // Staff confirmation is an operational identity check, not an OTP.
                 // Keep Identity's phone-confirmed flag false until a real verification flow exists.
                 PhoneNumberConfirmed = false,
-                IsMobileVerified = false
+                IsMobileVerified = false,
+                MustChangePassword = true
             };
 
-            var createResult = await users.CreateAsync(user, request.Password);
+            var createResult = await users.CreateAsync(user, nationalId);
             if (!createResult.Succeeded)
                 return Results.ValidationProblem(createResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
@@ -219,6 +221,8 @@ public static class InternalAuthenticationEndpoints
             if (!passwordCheck.Succeeded)
                 return Results.Unauthorized();
             var roles = await users.GetRolesAsync(user);
+            var mustChangePassword = user.MustChangePassword;
+            var effectiveRoles = mustChangePassword ? Array.Empty<string>() : roles.ToArray();
             var claims = new List<Claim>
             {
                 new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -227,9 +231,10 @@ public static class InternalAuthenticationEndpoints
                 new("preferred_username", mobile),
                 new("mobile_number", mobile),
                 new("display_name", user.DisplayName),
-                new("security_stamp", user.SecurityStamp ?? string.Empty)
+                new("security_stamp", user.SecurityStamp ?? string.Empty),
+                new("must_change_password", mustChangePassword ? "true" : "false")
             };
-            claims.AddRange(roles.Select(role => new Claim("role", role)));
+            claims.AddRange(effectiveRoles.Select(role => new Claim("role", role)));
 
             var issuer = configuration["Authentication:Jwt:Issuer"] ?? "VaghtNegar";
             var audience = configuration["Authentication:Jwt:Audience"] ?? "VaghtNegar.Web";
@@ -252,7 +257,8 @@ public static class InternalAuthenticationEndpoints
                 user.Id,
                 user.DisplayName,
                 mobile,
-                roles.ToArray()));
+                mustChangePassword,
+                effectiveRoles));
         }).AllowAnonymous();
 
         group.MapPost("/patient-accounts/{patientId:guid}/reset-password", async (
@@ -280,8 +286,10 @@ public static class InternalAuthenticationEndpoints
                 return Results.ValidationProblem(resetResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
 
+            user.MustChangePassword = true;
+            await users.UpdateAsync(user);
             await users.UpdateSecurityStampAsync(user);
-            return Results.Ok(new { message = "رمز عبور بیمار با موفقیت بازنشانی شد؛ رمز موقت را امن به بیمار تحویل دهید." });
+            return Results.Ok(new { message = "رمز عبور بیمار بازنشانی شد؛ ورود بعدی فقط برای تغییر رمز مجاز است." });
         })
         .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
         .WithName("ResetInternalPatientPassword")
@@ -312,8 +320,10 @@ public static class InternalAuthenticationEndpoints
                 return Results.ValidationProblem(resetResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
 
+            user.MustChangePassword = true;
+            await users.UpdateAsync(user);
             await users.UpdateSecurityStampAsync(user);
-            return Results.Ok(new { message = "رمز عبور پزشک با موفقیت بازنشانی شد؛ رمز موقت را امن به پزشک تحویل دهید." });
+            return Results.Ok(new { message = "رمز عبور پزشک بازنشانی شد؛ ورود بعدی فقط برای تغییر رمز مجاز است." });
         })
         .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.SuperAdmin))
         .WithName("ResetInternalDoctorPassword")
@@ -344,6 +354,10 @@ public static class InternalAuthenticationEndpoints
                 return Results.ValidationProblem(changeResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
 
+            // After changing the initial or reset password, unlock the account's normal roles.
+            user.MustChangePassword = false;
+            await users.UpdateAsync(user);
+
             // Rotate the security stamp so every previously issued internal JWT is rejected.
             await users.UpdateSecurityStampAsync(user);
 
@@ -359,7 +373,9 @@ public static class InternalAuthenticationEndpoints
         return endpoints;
     }
 
-    private static string NormalizeMobile(string value)
+    private static string NormalizeMobile(string value) => NormalizeDigits(value);
+
+    private static string NormalizeDigits(string value)
     {
         var result = new StringBuilder(value.Length);
         foreach (var character in value)
@@ -370,6 +386,16 @@ public static class InternalAuthenticationEndpoints
         }
         return result.ToString();
     }
+
+    private static bool IsValidIranianNationalId(string value)
+    {
+        if (value.Length != 10 || value.Distinct().Count() == 1) return false;
+        var sum = 0;
+        for (var i = 0; i < 9; i++) sum += (value[i] - '0') * (10 - i);
+        var remainder = sum % 11;
+        var checkDigit = value[9] - '0';
+        return remainder < 2 ? checkDigit == remainder : checkDigit == 11 - remainder;
+    }
 }
 
 public sealed record InternalLoginRequest(string MobileNumber, string Password);
@@ -379,16 +405,17 @@ public sealed record InternalLoginResponse(
     Guid UserId,
     string DisplayName,
     string MobileNumber,
+    bool MustChangePassword,
     IReadOnlyList<string> Roles);
 
 public sealed record BootstrapSuperAdminRequest(string BootstrapSecret, string MobileNumber, string DisplayName, string Password);
 
-public sealed record CreateInternalDoctorAccountRequest(Guid DoctorId, string MobileNumber, string DisplayName, string Password);
+public sealed record CreateInternalDoctorAccountRequest(Guid DoctorId, string MobileNumber, string DisplayName, string NationalId);
 public sealed record CreateInternalPatientAccountRequest(
     Guid PatientId,
     string MobileNumber,
     string DisplayName,
-    string Password,
+    string NationalId,
     bool MobileNumberVerifiedByStaff);
 
 public sealed record ResetInternalAccountPasswordRequest(string NewPassword);
