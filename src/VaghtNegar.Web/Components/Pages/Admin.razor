@@ -81,9 +81,25 @@ else
 
     <section class="panel-card admin-section">
         <div class="panel-heading">
-            <div><span class="eyebrow">کادر درمان</span><h2>مدیریت پزشکان</h2><p class="doctor-help">برای فعال‌سازی پنل پزشک، شناسه sub کاربر Keycloak را در ردیف پزشک وارد و اتصال را انتخاب کنید.</p></div>
+            <div><span class="eyebrow">کادر درمان</span><h2>مدیریت پزشکان</h2><p class="doctor-help">برای هر پزشک می‌توانید حساب داخلی با شماره موبایل و رمز عبور بسازید؛ حساب به‌صورت خودکار به پرونده پزشک متصل می‌شود.</p></div>
             <button class="btn btn-primary" disabled="@(clinics.All(x => !x.IsActive))" @onclick="NewDoctor">＋ افزودن پزشک</button>
         </div>
+        @if (accountDoctorId.HasValue)
+        {
+            <div class="admin-editor">
+                <h3>ایجاد حساب داخلی پزشک</h3>
+                <p class="doctor-help">پس از ثبت، این حساب با نقش پزشک ساخته و به پرونده انتخاب‌شده متصل می‌شود.</p>
+                <div class="admin-form-grid">
+                    <label>شماره موبایل<input class="admin-input" dir="ltr" inputmode="tel" @bind="accountMobileNumber" maxlength="20" /></label>
+                    <label>نام نمایشی<input class="admin-input" @bind="accountDisplayName" maxlength="150" /></label>
+                    <label>رمز عبور اولیه<input class="admin-input" type="password" @bind="accountPassword" autocomplete="new-password" minlength="8" /></label>
+                </div>
+                <div class="admin-form-actions">
+                    <button class="btn btn-primary" disabled="@saving" @onclick="CreateDoctorAccountAsync">@(saving ? "در حال ایجاد حساب..." : "ایجاد و اتصال حساب")</button>
+                    <button class="btn btn-outline" disabled="@saving" @onclick="() => accountDoctorId = null">انصراف</button>
+                </div>
+            </div>
+        }
         @if (doctorEditorOpen)
         {
             <div class="admin-editor">
@@ -119,20 +135,20 @@ else
         else
         {
             <div class="table-wrap"><table>
-                <thead><tr><th>نام پزشک</th><th>کد نظام پزشکی</th><th>حق ویزیت</th><th>اتصال حساب پزشک (Keycloak sub)</th><th>کلینیک</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>نام پزشک</th><th>کد نظام پزشکی</th><th>حق ویزیت</th><th>حساب کاربری</th><th>کلینیک</th><th>وضعیت</th><th>عملیات</th></tr></thead>
                 <tbody>
                     @foreach (var doctor in doctors)
                     {
                         <tr>
                             <td>@doctor.FirstName @doctor.LastName</td><td>@(doctor.MedicalCode ?? "—")</td><td>@doctor.VisitFeeToman.ToString("N0") تومان</td>
                             <td>
-                                <div class="doctor-link-editor">
-                                    <input class="admin-input" dir="ltr" placeholder="Keycloak sub" @bind="identityUserIds[doctor.Id]" />
-                                    <button class="btn btn-outline btn-small" disabled="@saving" @onclick="() => LinkDoctorAccountAsync(doctor)">اتصال</button>
-                                </div>
                                 @if (doctor.HasLinkedIdentity)
                                 {
-                                    <small class="linked-account">حساب متصل است</small>
+                                    <span class="linked-account">حساب داخلی متصل است</span>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline btn-small" disabled="@saving" @onclick="() => OpenDoctorAccountEditor(doctor)">ایجاد حساب داخلی</button>
                                 }
                             </td>
                             <td>@(clinics.FirstOrDefault(x => x.Id == doctor.ClinicId)?.Name ?? "—")</td>
@@ -170,6 +186,10 @@ else
     private long doctorVisitFeeToman;
     private string doctorClinicId = "";
     private Dictionary<Guid, string> identityUserIds = [];
+    private Guid? accountDoctorId;
+    private string accountMobileNumber = "";
+    private string accountDisplayName = "";
+    private string accountPassword = "";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -298,20 +318,29 @@ else
         await ReloadAsync(); ShowFeedback(result.Message, false);
     }
 
-    private async Task LinkDoctorAccountAsync(AdminDoctorItem doctor)
+    private void OpenDoctorAccountEditor(AdminDoctorItem doctor)
     {
-        var subject = identityUserIds.GetValueOrDefault(doctor.Id, "").Trim();
-        if (string.IsNullOrWhiteSpace(subject))
-        {
-            ShowFeedback("شناسه sub حساب Keycloak پزشک را وارد کنید.", true);
-            return;
-        }
+        accountDoctorId = doctor.Id;
+        accountMobileNumber = "";
+        accountDisplayName = $"دکتر {doctor.FirstName} {doctor.LastName}";
+        accountPassword = "";
+        feedback = null;
+    }
+
+    private async Task CreateDoctorAccountAsync()
+    {
+        if (accountDoctorId is not Guid doctorId || string.IsNullOrWhiteSpace(accountMobileNumber) || string.IsNullOrWhiteSpace(accountDisplayName) || string.IsNullOrWhiteSpace(accountPassword))
+        { ShowFeedback("تمام فیلدهای حساب پزشک الزامی است.", true); return; }
+        if (accountPassword.Length < 8)
+        { ShowFeedback("رمز عبور باید حداقل ۸ کاراکتر باشد.", true); return; }
         saving = true;
-        var result = await ApiClient.LinkDoctorIdentityAsync(doctor.Id, subject);
+        var result = await ApiClient.CreateInternalDoctorAccountAsync(doctorId, accountMobileNumber.Trim(), accountDisplayName.Trim(), accountPassword);
         saving = false;
         if (!result.Succeeded) { ShowFeedback(result.Message, true); return; }
+        accountDoctorId = null;
+        accountPassword = "";
         await ReloadAsync();
-        ShowFeedback("حساب کاربری پزشک با موفقیت متصل شد.", false);
+        ShowFeedback("حساب داخلی پزشک ساخته و به پرونده او متصل شد.", false);
     }
 
     private void ShowFeedback(string message, bool isError) { feedback = message; feedbackIsError = isError; }
