@@ -107,7 +107,7 @@ public static class InternalAuthenticationEndpoints
                 MustChangePassword = true
             };
 
-            var createResult = await users.CreateAsync(user, nationalId);
+            var createResult = await CreateWithInitialNationalIdAsync(users, user, nationalId);
             if (!createResult.Succeeded)
                 return Results.ValidationProblem(createResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
@@ -173,7 +173,7 @@ public static class InternalAuthenticationEndpoints
                 MustChangePassword = true
             };
 
-            var createResult = await users.CreateAsync(user, nationalId);
+            var createResult = await CreateWithInitialNationalIdAsync(users, user, nationalId);
             if (!createResult.Succeeded)
                 return Results.ValidationProblem(createResult.Errors
                     .GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
@@ -371,6 +371,24 @@ public static class InternalAuthenticationEndpoints
         .WithSummary("تغییر رمز عبور حساب داخلی و بی‌اعتبارسازی نشست‌های قبلی.");
 
         return endpoints;
+    }
+
+    private static async Task<IdentityResult> CreateWithInitialNationalIdAsync(
+        UserManager<ApplicationUser> users,
+        ApplicationUser user,
+        string nationalId)
+    {
+        // National IDs are digits-only and intentionally bypass the normal strong-password
+        // validator for first login only. Identity still stores only its salted password hash.
+        var createResult = await users.CreateAsync(user);
+        if (!createResult.Succeeded) return createResult;
+
+        user.PasswordHash = users.PasswordHasher.HashPassword(user, nationalId);
+        var passwordResult = await users.UpdateAsync(user);
+        if (!passwordResult.Succeeded)
+            await users.DeleteAsync(user);
+
+        return passwordResult;
     }
 
     private static string NormalizeMobile(string value) => NormalizeDigits(value);
