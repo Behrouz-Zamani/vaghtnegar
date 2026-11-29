@@ -33,8 +33,7 @@ public static class PatientEndpoints
 
             try
             {
-                var patient = await service.CreateAsync(firstName, lastName, mobile, request.BirthDate, ct);
-                await service.SetActiveAsync(patient.Id, false, ct);
+                var patient = await service.CreatePendingAsync(firstName, lastName, mobile, request.BirthDate, ct);
                 return Results.Accepted(value: new
                 {
                     message = "درخواست ثبت‌نام شما دریافت شد و پس از بررسی و تأیید پذیرش فعال می‌شود."
