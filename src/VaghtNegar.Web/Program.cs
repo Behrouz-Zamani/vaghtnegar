@@ -167,6 +167,55 @@ app.MapGet("/account/login", (string? returnUrl) =>
     Results.Redirect($"/login?returnUrl={Uri.EscapeDataString(IsLocalUrl(returnUrl) ? returnUrl! : "/")}"))
     .AllowAnonymous();
 
+app.MapPost("/account/register", async (
+    HttpRequest request,
+    IHttpClientFactory clients,
+    CancellationToken cancellationToken) =>
+{
+    if (!request.HasFormContentType)
+        return Results.Redirect("/register?status=invalid");
+
+    var form = await request.ReadFormAsync(cancellationToken);
+    var firstName = form["firstName"].ToString().Trim();
+    var lastName = form["lastName"].ToString().Trim();
+    var mobileNumber = form["mobileNumber"].ToString().Trim();
+    var birthDateText = form["birthDate"].ToString();
+    DateOnly? birthDate = null;
+    if (!string.IsNullOrWhiteSpace(birthDateText))
+    {
+        if (!DateOnly.TryParse(birthDateText, out var parsedBirthDate))
+            return Results.Redirect("/register?status=invalid");
+        birthDate = parsedBirthDate;
+    }
+
+    if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) ||
+        string.IsNullOrWhiteSpace(mobileNumber))
+        return Results.Redirect("/register?status=invalid");
+
+    try
+    {
+        using var apiResponse = await clients.CreateClient("VaghtNegarApi")
+            .PostAsJsonAsync("api/v1/public/patient-registrations",
+                new { firstName, lastName, mobileNumber, birthDate }, cancellationToken);
+
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.Accepted)
+            return Results.Redirect("/register?status=success");
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.Conflict)
+            return Results.Redirect("/register?status=exists");
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            return Results.Redirect("/register?status=invalid");
+        return Results.Redirect("/register?status=server");
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Redirect("/register?status=connection");
+    }
+    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+        return Results.Redirect("/register?status=connection");
+    }
+}).DisableAntiforgery().AllowAnonymous();
+
 app.MapPost("/account/login", async (
     HttpRequest request,
     HttpContext context,
