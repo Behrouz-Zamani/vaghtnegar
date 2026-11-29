@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using VaghtNegar.Domain.Entities;
+using VaghtNegar.Infrastructure.Persistence.Identity;
 
 namespace VaghtNegar.Infrastructure.Persistence;
 
-public sealed class VaghtNegarDbContext(DbContextOptions<VaghtNegarDbContext> options) : DbContext(options)
+public sealed class VaghtNegarDbContext(DbContextOptions<VaghtNegarDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<Clinic> Clinics => Set<Clinic>();
     public DbSet<Doctor> Doctors => Set<Doctor>();
@@ -17,6 +20,16 @@ public sealed class VaghtNegarDbContext(DbContextOptions<VaghtNegarDbContext> op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.MobileNumber).HasMaxLength(20);
+            entity.HasIndex(x => x.MobileNumber)
+                .IsUnique()
+                .HasFilter("[MobileNumber] IS NOT NULL");
+        });
+
 
         modelBuilder.Entity<Clinic>(entity =>
         {

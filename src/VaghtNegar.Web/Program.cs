@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -30,7 +31,7 @@ builder.Services
     .AddAuthentication(options =>
     {
         options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
     })
     .AddCookie(options =>
     {
@@ -38,7 +39,7 @@ builder.Services
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-        options.SlidingExpiration = true;
+        options.SlidingExpiration = false;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.LoginPath = "/account/login";
         options.AccessDeniedPath = "/access-denied";
@@ -138,18 +139,175 @@ app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Accounts with an initial or reset password may only reach the password-change
+// page (and its API call) until the password has been changed.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    var passwordChangeRequired = context.User.Identity?.IsAuthenticated == true &&
+        context.User.HasClaim("must_change_password", "true");
+    var isAllowedDuringPasswordChange =
+        path.StartsWithSegments("/account/security") ||
+        path.StartsWithSegments("/account/logout") ||
+        path.StartsWithSegments("/account/login") ||
+        path.StartsWithSegments("/login") ||
+        path.StartsWithSegments("/_blazor") ||
+        path.StartsWithSegments("/bff/api/v1/internal-auth/change-password");
+
+    if (passwordChangeRequired && !isAllowedDuringPasswordChange)
+    {
+        context.Response.Redirect("/account/security?required=true");
+        return;
+    }
+
+    await next();
+});
+
 app.MapGet("/account/login", (string? returnUrl) =>
-    Results.Challenge(
-        new AuthenticationProperties { RedirectUri = IsLocalUrl(returnUrl) ? returnUrl! : "/" },
-        [OpenIdConnectDefaults.AuthenticationScheme]))
+    Results.Redirect($"/login?returnUrl={Uri.EscapeDataString(IsLocalUrl(returnUrl) ? returnUrl! : "/")}"))
     .AllowAnonymous();
+
+app.MapPost("/account/register", async (
+    HttpRequest request,
+    IHttpClientFactory clients,
+    CancellationToken cancellationToken) =>
+{
+    if (!request.HasFormContentType)
+        return Results.Redirect("/register?status=invalid");
+
+    var form = await request.ReadFormAsync(cancellationToken);
+    var firstName = form["firstName"].ToString().Trim();
+    var lastName = form["lastName"].ToString().Trim();
+    var mobileNumber = form["mobileNumber"].ToString().Trim();
+    var birthDateText = form["birthDate"].ToString();
+    DateOnly? birthDate = null;
+    if (!string.IsNullOrWhiteSpace(birthDateText))
+    {
+        if (!DateOnly.TryParse(birthDateText, out var parsedBirthDate))
+            return Results.Redirect("/register?status=invalid");
+        birthDate = parsedBirthDate;
+    }
+
+    if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) ||
+        string.IsNullOrWhiteSpace(mobileNumber))
+        return Results.Redirect("/register?status=invalid");
+
+    try
+    {
+        using var apiResponse = await clients.CreateClient("VaghtNegarApi")
+            .PostAsJsonAsync("api/v1/public/patient-registrations",
+                new { firstName, lastName, mobileNumber, birthDate }, cancellationToken);
+
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.Accepted)
+            return Results.Redirect("/register?status=success");
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.Conflict)
+            return Results.Redirect("/register?status=exists");
+        if (apiResponse.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            return Results.Redirect("/register?status=invalid");
+        return Results.Redirect("/register?status=server");
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Redirect("/register?status=connection");
+    }
+    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+        return Results.Redirect("/register?status=connection");
+    }
+}).DisableAntiforgery().AllowAnonymous();
+
+app.MapPost("/account/login", async (
+    HttpRequest request,
+    HttpContext context,
+    IHttpClientFactory clients,
+    CancellationToken cancellationToken) =>
+{
+    if (!request.HasFormContentType)
+        return Results.Redirect("/login?error=invalid");
+
+    var form = await request.ReadFormAsync(cancellationToken);
+    var mobileNumber = form["mobileNumber"].ToString().Trim();
+    var password = form["password"].ToString();
+    var rememberValue = form["rememberMe"].ToString();
+    var rememberMe = string.Equals(rememberValue, "true", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(rememberValue, "on", StringComparison.OrdinalIgnoreCase) || rememberValue == "1";
+    var returnUrl = form["returnUrl"].ToString();
+
+    if (string.IsNullOrWhiteSpace(mobileNumber) || string.IsNullOrWhiteSpace(password))
+        return Results.Redirect("/login?error=invalid");
+
+    try
+    {
+        using var apiResponse = await clients.CreateClient("VaghtNegarApi")
+            .PostAsJsonAsync("api/v1/internal-auth/login",
+                new { mobileNumber, password }, cancellationToken);
+
+        if (!apiResponse.IsSuccessStatusCode)
+        {
+            var error = apiResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                ? "invalid"
+                : "server";
+            return Results.Redirect($"/login?error={error}");
+        }
+
+        using var payload = await System.Text.Json.JsonDocument.ParseAsync(
+            await apiResponse.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+        var root = payload.RootElement;
+        var accessToken = root.GetProperty("accessToken").GetString();
+        var userId = root.GetProperty("userId").GetGuid();
+        var displayName = root.GetProperty("displayName").GetString() ?? "کاربر";
+        var mobile = root.GetProperty("mobileNumber").GetString() ?? mobileNumber;
+        var mustChangePassword = root.TryGetProperty("mustChangePassword", out var mustChangeElement) &&
+            mustChangeElement.ValueKind == JsonValueKind.True;
+        var roles = root.GetProperty("roles").EnumerateArray().Select(x => x.GetString())
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return Results.Redirect("/login?error=server");
+
+        var claims = new List<Claim>
+        {
+            new("sub", userId.ToString()),
+            new(ClaimTypes.NameIdentifier, userId.ToString()),
+            new(ClaimTypes.Name, displayName),
+            new("preferred_username", mobile),
+            new("mobile_number", mobile),
+            new("must_change_password", mustChangePassword ? "true" : "false")
+        };
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+
+        var identity = new ClaimsIdentity(claims,
+            CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
+        var properties = new AuthenticationProperties
+        {
+            IsPersistent = rememberMe,
+            AllowRefresh = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8)
+        };
+        properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = accessToken }]);
+
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity), properties);
+
+        return Results.Redirect(mustChangePassword
+            ? "/account/security?required=true"
+            : IsLocalUrl(returnUrl) ? returnUrl : "/");
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Redirect("/login?error=connection");
+    }
+    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+        return Results.Redirect("/login?error=connection");
+    }
+}).DisableAntiforgery().AllowAnonymous();
 
 app.MapGet("/account/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    return Results.SignOut(
-        new AuthenticationProperties { RedirectUri = "/" },
-        [OpenIdConnectDefaults.AuthenticationScheme]);
+    return Results.Redirect("/");
 }).RequireAuthorization();
 
 // Anonymous proxy is deliberately restricted to public doctor discovery and booking-hold endpoints.
@@ -225,3 +383,5 @@ static bool IsLocalUrl(string? value) =>
     value.StartsWith('/') &&
     !value.StartsWith("//", StringComparison.Ordinal) &&
     !value.StartsWith("/\\", StringComparison.Ordinal);
+
+public sealed record InternalWebLoginRequest(string MobileNumber, string Password, bool RememberMe = false, string? ReturnUrl = null);

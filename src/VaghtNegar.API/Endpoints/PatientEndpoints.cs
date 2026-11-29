@@ -8,6 +8,46 @@ public static class PatientEndpoints
 
     public static IEndpointRouteBuilder MapPatientEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        // Public self-registration creates an inactive patient record only. Staff must
+        // review the request and activate/link an account after verifying the mobile.
+        endpoints.MapPost("/api/v1/public/patient-registrations", async (
+            PublicPatientRegistrationRequest request,
+            PatientService service,
+            CancellationToken ct) =>
+        {
+            var firstName = request.FirstName?.Trim() ?? string.Empty;
+            var lastName = request.LastName?.Trim() ?? string.Empty;
+            var mobile = NormalizeRegistrationMobile(request.MobileNumber);
+
+            var errors = new Dictionary<string, string[]>();
+            if (string.IsNullOrWhiteSpace(firstName) || firstName.Length > 100)
+                errors["firstName"] = ["نام معتبر الزامی است (حداکثر ۱۰۰ کاراکتر)."];
+            if (string.IsNullOrWhiteSpace(lastName) || lastName.Length > 100)
+                errors["lastName"] = ["نام خانوادگی معتبر الزامی است (حداکثر ۱۰۰ کاراکتر)."];
+            if (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal) || !mobile.All(char.IsDigit))
+                errors["mobileNumber"] = ["شماره موبایل باید به شکل 09123456789 باشد."];
+            if (request.BirthDate.HasValue && request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow))
+                errors["birthDate"] = ["تاریخ تولد نمی‌تواند در آینده باشد."];
+
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            try
+            {
+                var patient = await service.CreatePendingAsync(firstName, lastName, mobile, request.BirthDate, ct);
+                return Results.Accepted(value: new
+                {
+                    message = "درخواست ثبت‌نام شما دریافت شد و پس از بررسی و تأیید پذیرش فعال می‌شود."
+                });
+            }
+            catch (PatientMobileAlreadyExistsException)
+            {
+                return Results.Conflict(new { message = "این شماره موبایل قبلاً در سامانه ثبت شده است. با پذیرش تماس بگیرید." });
+            }
+        })
+        .AllowAnonymous()
+        .WithName("SubmitPublicPatientRegistration")
+        .WithSummary("ثبت درخواست ثبت‌نام بیمار؛ پرونده تا تأیید کارمند غیرفعال می‌ماند.");
+
         // Patient records contain personally identifiable information. All patient
         // management and identity-link operations are restricted to clinic staff.
         var group = endpoints.MapGroup("/api/v1/patients")
@@ -114,6 +154,19 @@ public static class PatientEndpoints
         return endpoints;
     }
 
+    private static string NormalizeRegistrationMobile(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        return new string(value.Trim().Select(c => c switch
+        {
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            _ => c
+        }).Where(char.IsDigit).ToArray());
+    }
+
     private static Dictionary<string, string[]>? Validate(CreateOrUpdatePatientRequest request)
     {
         var errors = new Dictionary<string, string[]>();
@@ -134,5 +187,6 @@ public static class PatientEndpoints
 }
 
 public sealed record CreateOrUpdatePatientRequest(string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate);
+public sealed record PublicPatientRegistrationRequest(string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate);
 public sealed record SetPatientActiveRequest(bool IsActive);
 public sealed record LinkPatientIdentityRequest(string IdentityUserId, bool MobileNumberVerifiedByStaff);
