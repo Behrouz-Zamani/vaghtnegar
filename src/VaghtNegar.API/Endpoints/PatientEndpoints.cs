@@ -188,5 +188,6 @@ public static class PatientEndpoints
 }
 
 public sealed record CreateOrUpdatePatientRequest(string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate);
+public sealed record PublicPatientRegistrationRequest(string FirstName, string LastName, string MobileNumber, DateOnly? BirthDate);
 public sealed record SetPatientActiveRequest(bool IsActive);
 public sealed record LinkPatientIdentityRequest(string IdentityUserId, bool MobileNumberVerifiedByStaff);
