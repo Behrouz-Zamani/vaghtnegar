@@ -98,6 +98,11 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
     public Task<AdminMutationResult> LinkDoctorIdentityAsync(Guid id, string? identityUserId, CancellationToken ct = default) =>
         SendAsync("PUT", $"bff/api/v1/doctors/{id}/identity", new { identityUserId }, ct);
 
+    public Task<AdminMutationResult> CreateInternalDoctorAccountAsync(
+        Guid doctorId, string mobileNumber, string displayName, string nationalId, CancellationToken ct = default) =>
+        SendAsync("POST", "bff/api/v1/internal-auth/doctor-accounts",
+            new { doctorId, mobileNumber, displayName, nationalId }, ct);
+
     public Task<ApiReadResult<AdminDoctorItem>> GetMyDoctorResultAsync(CancellationToken ct = default) =>
         TryGetItemResultAsync<AdminDoctorItem>("bff/api/v1/me/doctor", ct, allowNotFound: true);
 
@@ -236,6 +241,27 @@ public sealed class VaghtNegarApiClient(IJSRuntime jsRuntime)
         Guid id, string identityUserId, bool mobileNumberVerifiedByStaff, CancellationToken ct = default) =>
         SendAsync("POST", $"bff/api/v1/patients/{id}/identity-link",
             new { identityUserId, mobileNumberVerifiedByStaff }, ct);
+
+    public Task<AdminMutationResult> CreateInternalPatientAccountAsync(
+        Guid patientId, string mobileNumber, string displayName, string nationalId,
+        bool mobileNumberVerifiedByStaff, CancellationToken ct = default) =>
+        SendAsync("POST", "bff/api/v1/internal-auth/patient-accounts",
+            new { patientId, mobileNumber, displayName, nationalId, mobileNumberVerifiedByStaff }, ct);
+
+    public Task<AdminMutationResult> ChangeMyPasswordAsync(
+        string currentPassword, string newPassword, CancellationToken ct = default) =>
+        SendAsync("POST", "bff/api/v1/internal-auth/change-password",
+            new { currentPassword, newPassword }, ct);
+
+    public Task<AdminMutationResult> ResetPatientPasswordAsync(
+        Guid patientId, string newPassword, CancellationToken ct = default) =>
+        SendAsync("POST", $"bff/api/v1/internal-auth/patient-accounts/{patientId}/reset-password",
+            new { newPassword }, ct);
+
+    public Task<AdminMutationResult> ResetDoctorPasswordAsync(
+        Guid doctorId, string newPassword, CancellationToken ct = default) =>
+        SendAsync("POST", $"bff/api/v1/internal-auth/doctor-accounts/{doctorId}/reset-password",
+            new { newPassword }, ct);
 
     public async Task<List<AvailableSlotItem>> GetAvailableSlotsAsync(
         Guid doctorId, string jalaliDate, CancellationToken ct = default)

@@ -1,0 +1,77 @@
+@page "/login"
+@layout VaghtNegar.Web.Components.Layout.EmptyLayout
+@using Microsoft.AspNetCore.Components
+
+<PageTitle>ورود به وقت‌نگار</PageTitle>
+
+<section class="internal-login-page" dir="rtl">
+    <div class="internal-login-card">
+        <div class="internal-login-brand">
+            <span class="internal-login-mark">و</span>
+            <div>
+                <strong>وقت‌نگار</strong>
+                <small>ورود امن به حساب کاربری</small>
+            </div>
+        </div>
+
+        <h1>خوش آمدید</h1>
+        <p class="internal-login-intro">برای ادامه، شماره موبایل و رمز عبور خود را وارد کنید. در اولین ورود، کد ملی رمز اولیه شماست.</p>
+
+        @if (Error == "invalid")
+        {
+            <div class="internal-login-error" role="alert">شماره موبایل یا رمز عبور صحیح نیست.</div>
+        }
+        else if (Error == "connection")
+        {
+            <div class="internal-login-error" role="alert">ارتباط سرور وب با API برقرار نشد. مطمئن شوید API روی پورت ۷۱۸۰ در حال اجراست.</div>
+        }
+        else if (Error == "server")
+        {
+            <div class="internal-login-error" role="alert">ورود انجام نشد. وضعیت API و گزارش خطاهای آن را بررسی کنید.</div>
+        }
+
+        <form method="post" action="/account/login">
+            <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+
+            <div class="internal-login-field">
+                <label for="mobile">شماره موبایل</label>
+                <input id="mobile" name="mobileNumber" type="tel"
+                       autocomplete="username" inputmode="tel"
+                       placeholder="مثلاً 09123456789" required />
+            </div>
+
+            <div class="internal-login-field">
+                <label for="password">رمز عبور</label>
+                <input id="password" name="password" type="password"
+                       autocomplete="current-password"
+                       placeholder="رمز عبور (در اولین ورود: کد ملی)" required />
+            </div>
+
+            <label class="internal-login-remember">
+                <input type="checkbox" name="rememberMe" value="true" />
+                مرا به خاطر بسپار
+            </label>
+
+            <button class="internal-login-submit" type="submit">ورود به حساب</button>
+        </form>
+        <p class="internal-login-intro" style="text-align:center;margin-top:18px">حساب کاربری ندارید؟ <a href="/register">ثبت‌نام بیمار</a></p>
+
+        <a class="internal-login-back" href="/">بازگشت به صفحه اصلی</a>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    private string SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl) &&
+        ReturnUrl.StartsWith('/') &&
+        !ReturnUrl.StartsWith("//", StringComparison.Ordinal) &&
+        !ReturnUrl.StartsWith("/\\", StringComparison.Ordinal)
+            ? ReturnUrl
+            : "/";
+}

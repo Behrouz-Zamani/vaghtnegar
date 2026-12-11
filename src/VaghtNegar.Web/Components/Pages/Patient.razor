@@ -1,6 +1,6 @@
 @page "/patient"
 @using System.Globalization
-@attribute [Authorize(Roles = "Patient")]
+@attribute [Authorize(Roles = "Patient,SuperAdmin")]
 @inject VaghtNegarApiClient ApiClient
 
 <PageTitle>پنل بیمار | وقت‌نگار</PageTitle>

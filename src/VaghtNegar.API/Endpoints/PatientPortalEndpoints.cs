@@ -9,7 +9,7 @@ public static class PatientPortalEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/me")
             .WithTags("Patient Portal")
-            .RequireAuthorization(policy => policy.RequireRole("Patient"));
+            .RequireAuthorization(policy => policy.RequireRole("Patient", "SuperAdmin"));
 
         group.MapGet("/patient", async (
             ClaimsPrincipal user,

@@ -28,6 +28,19 @@ public sealed class PatientService(IPatientRepository repository)
         return ToDto(patient);
     }
 
+    public async Task<PatientDto> CreatePendingAsync(string firstName, string lastName, string mobileNumber, DateOnly? birthDate, CancellationToken ct)
+    {
+        var normalizedMobile = NormalizeMobile(mobileNumber);
+        if (await repository.MobileNumberExistsAsync(normalizedMobile, null, ct))
+            throw new PatientMobileAlreadyExistsException(normalizedMobile);
+
+        var patient = new Patient(firstName, lastName, normalizedMobile, birthDate);
+        patient.SetActive(false);
+        await repository.AddAsync(patient, ct);
+        await repository.SaveChangesAsync(ct);
+        return ToDto(patient);
+    }
+
     public async Task<PatientDto?> UpdateAsync(Guid id, string firstName, string lastName, string mobileNumber, DateOnly? birthDate, CancellationToken ct)
     {
         var patient = await repository.GetByIdAsync(id, ct);

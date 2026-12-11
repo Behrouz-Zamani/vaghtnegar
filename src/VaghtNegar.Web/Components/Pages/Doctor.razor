@@ -1,5 +1,5 @@
 @page "/doctor"
-@attribute [Authorize(Roles = "Doctor")]
+@attribute [Authorize(Roles = "Doctor,SuperAdmin")]
 @inject VaghtNegarApiClient ApiClient
 
 <PageTitle>پنل پزشک | وقت‌نگار</PageTitle>

@@ -1,0 +1,90 @@
+@page "/register"
+@layout VaghtNegar.Web.Components.Layout.EmptyLayout
+@using Microsoft.AspNetCore.Components
+
+<PageTitle>ثبت‌نام بیمار | وقت‌نگار</PageTitle>
+
+<section class="internal-login-page" dir="rtl">
+    <div class="internal-login-card">
+        <div class="internal-login-brand">
+            <span class="internal-login-mark">و</span>
+            <div>
+                <strong>وقت‌نگار</strong>
+                <small>ایجاد درخواست عضویت بیمار</small>
+            </div>
+        </div>
+
+        <h1>ثبت‌نام بیمار</h1>
+        <p class="internal-login-intro">اطلاعات خود را وارد کنید تا درخواست شما برای بررسی به پذیرش ارسال شود.</p>
+
+        @if (Status == "success")
+        {
+            <div class="internal-login-success" role="status">
+                درخواست شما با موفقیت ثبت شد. پس از بررسی و تأیید پذیرش، برای فعال‌سازی حساب با شما هماهنگ می‌شود.
+            </div>
+        }
+        else if (Status == "exists")
+        {
+            <div class="internal-login-error" role="alert">این شماره موبایل قبلاً ثبت شده است. برای پیگیری با پذیرش تماس بگیرید.</div>
+        }
+        else if (Status == "connection")
+        {
+            <div class="internal-login-error" role="alert">ارتباط با سامانه برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.</div>
+        }
+        else if (Status == "invalid")
+        {
+            <div class="internal-login-error" role="alert">اطلاعات واردشده معتبر نیست. موارد فرم را بررسی کنید.</div>
+        }
+        else if (Status == "server")
+        {
+            <div class="internal-login-error" role="alert">ثبت درخواست انجام نشد. لطفاً دوباره تلاش کنید.</div>
+        }
+
+        @if (Status != "success")
+        {
+            <form method="post" action="/account/register">
+                <div class="internal-login-field">
+                    <label for="firstName">نام</label>
+                    <input id="firstName" name="firstName" type="text" autocomplete="given-name"
+                           maxlength="100" placeholder="نام" required />
+                </div>
+                <div class="internal-login-field">
+                    <label for="lastName">نام خانوادگی</label>
+                    <input id="lastName" name="lastName" type="text" autocomplete="family-name"
+                           maxlength="100" placeholder="نام خانوادگی" required />
+                </div>
+                <div class="internal-login-field">
+                    <label for="mobileNumber">شماره موبایل</label>
+                    <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="tel"
+                           inputmode="tel" maxlength="13" placeholder="09123456789" required />
+                </div>
+                <div class="internal-login-field">
+                    <label for="birthDate">تاریخ تولد <span>(اختیاری)</span></label>
+                    <input id="birthDate" name="birthDate" type="date" autocomplete="bday" />
+                </div>
+                <button class="internal-login-submit" type="submit">ارسال درخواست ثبت‌نام</button>
+            </form>
+        }
+
+        <a class="internal-login-back" href="/login">قبلاً ثبت‌نام کرده‌اید؟ ورود به حساب</a>
+        <a class="internal-login-back" href="/">بازگشت به صفحه اصلی</a>
+    </div>
+</section>
+
+<style>
+    .internal-login-success {
+        margin: 18px 0;
+        padding: 14px 16px;
+        border: 1px solid #b7dfc5;
+        border-radius: 12px;
+        background: #f0faf3;
+        color: #21643a;
+        line-height: 1.9;
+        font-size: .92rem;
+    }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "status")]
+    public string? Status { get; set; }
+}
