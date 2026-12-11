@@ -45,6 +45,7 @@ public static class PatientEndpoints
             }
         })
         .AllowAnonymous()
+        .RequireRateLimiting("public-patient-registration")
         .WithName("SubmitPublicPatientRegistration")
         .WithSummary("ثبت درخواست ثبت‌نام بیمار؛ پرونده تا تأیید کارمند غیرفعال می‌ماند.");
 
